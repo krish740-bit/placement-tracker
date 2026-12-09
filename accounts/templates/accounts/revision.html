@@ -15,21 +15,29 @@
 
     <h1>Revision</h1>
 
+    {% if messages %}
+    <ul class="messages">
+        {% for message in messages %}
+        <li>{{ message }}</li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+
     <p>
-        Questions you have marked for revision.
+        Questions you have marked for revision (longest unrevised first).
     </p>
 
 
     {% if questions %}
 
-    <ul>
+    <ul id="revision-list">
 
         {% for question in questions %}
 
-        <li>
+        <li data-question-id="{{ question.id }}">
 
             <h3>
-                {{ question.title }}
+                {{ question.title }} ({{ question.difficulty }})
             </h3>
 
             <p>
@@ -38,17 +46,31 @@
                 {{ question.topic.name }}
             </p>
 
+            <p class="js-last-revised-text">
+                Last revised:
+                {% if question.last_revised_at %}
+                {{ question.last_revised_at|date:"Y-m-d" }}
+                {% else %}
+                Never
+                {% endif %}
+            </p>
+
 
             {% if question.link %}
 
-            <a href="{{ question.link }}" target="_blank">
+            <a href="{{ question.link }}" target="_blank" rel="noopener noreferrer">
                 Open Question
             </a>
 
             {% endif %}
 
+            <form method="POST" action="{% url 'mark_question_revised' question.id %}" class="js-mark-revised-form" style="display: inline;">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{% url 'revision' %}">
+                <button type="submit">Mark Revised</button>
+            </form>
 
-            <form method="POST" action="{% url 'toggle_question_revision' question.id %}">
+            <form method="POST" action="{% url 'toggle_question_revision' question.id %}" class="js-toggle-revision-form" style="display: inline;">
 
                 {% csrf_token %}
 
@@ -68,9 +90,13 @@
 
     </ul>
 
+    <p id="revision-empty-msg" style="display: none;">
+        You have no questions marked for revision.
+    </p>
+
     {% else %}
 
-    <p>
+    <p id="revision-empty-msg">
         You have no questions marked for revision.
     </p>
 
@@ -82,7 +108,117 @@
     <a href="{% url 'dashboard' %}">
         Back to Dashboard
     </a>
-    
+
+    <script>
+        (function () {
+            function checkEmptyQueue() {
+                const list = document.getElementById("revision-list");
+                const emptyMsg = document.getElementById("revision-empty-msg");
+                if (list && list.querySelectorAll("li[data-question-id]").length === 0 && emptyMsg) {
+                    emptyMsg.style.display = "block";
+                }
+            }
+
+            document.querySelectorAll(".js-toggle-revision-form").forEach(function (form) {
+                form.addEventListener("submit", async function (event) {
+                    event.preventDefault();
+                    const item = form.closest("li[data-question-id]");
+                    const btn = form.querySelector('button[type="submit"]');
+                    const csrfInput = form.querySelector('input[name="csrfmiddlewaretoken"]');
+                    const csrfToken = csrfInput ? csrfInput.value : "";
+
+                    if (btn) btn.disabled = true;
+
+                    try {
+                        const response = await fetch(form.action, {
+                            method: "POST",
+                            headers: {
+                                "X-Requested-With": "XMLHttpRequest",
+                                "Accept": "application/json",
+                                "X-CSRFToken": csrfToken
+                            },
+                            body: new FormData(form)
+                        });
+
+                        if (!response.ok) {
+                            form.submit();
+                            return;
+                        }
+
+                        const data = await response.json();
+                        if (data && data.success) {
+                            if (!data.needs_revision && item) {
+                                const nextBr = item.nextElementSibling;
+                                if (nextBr && nextBr.tagName === "BR") nextBr.remove();
+                                item.remove();
+                                checkEmptyQueue();
+                            }
+                        } else {
+                            form.submit();
+                        }
+                    } catch (err) {
+                        form.submit();
+                    } finally {
+                        if (btn) btn.disabled = false;
+                    }
+                });
+            });
+
+            document.querySelectorAll(".js-mark-revised-form").forEach(function (form) {
+                form.addEventListener("submit", async function (event) {
+                    event.preventDefault();
+                    const item = form.closest("li[data-question-id]");
+                    const btn = form.querySelector('button[type="submit"]');
+                    const csrfInput = form.querySelector('input[name="csrfmiddlewaretoken"]');
+                    const csrfToken = csrfInput ? csrfInput.value : "";
+
+                    if (btn) btn.disabled = true;
+
+                    try {
+                        const response = await fetch(form.action, {
+                            method: "POST",
+                            headers: {
+                                "X-Requested-With": "XMLHttpRequest",
+                                "Accept": "application/json",
+                                "X-CSRFToken": csrfToken
+                            },
+                            body: new FormData(form)
+                        });
+
+                        if (!response.ok) {
+                            form.submit();
+                            return;
+                        }
+
+                        const data = await response.json();
+                        if (data && data.success && item) {
+                            const revText = item.querySelector(".js-last-revised-text");
+                            if (revText && data.last_revised_at) {
+                                revText.textContent = "Last revised: " + data.last_revised_at.slice(0, 10);
+                            }
+                            const list = document.getElementById("revision-list");
+                            if (list) {
+                                const nextBr = item.nextElementSibling;
+                                if (nextBr && nextBr.tagName === "BR") {
+                                    list.appendChild(item);
+                                    list.appendChild(nextBr);
+                                } else {
+                                    list.appendChild(item);
+                                }
+                            }
+                        } else {
+                            form.submit();
+                        }
+                    } catch (err) {
+                        form.submit();
+                    } finally {
+                        if (btn) btn.disabled = false;
+                    }
+                });
+            });
+        })();
+    </script>
+
     {% include "accounts/ai_bar.html" %}
 
 </body>

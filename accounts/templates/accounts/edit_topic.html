@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Edit Topic - Placement Tracker</title>
+
+</head>
+
+<body>
+
+    <h1>Edit Topic</h1>
+
+    {% if error %}
+    <p>{{ error }}</p>
+    {% endif %}
+
+    <form method="POST" action="{% url 'edit_topic' topic.id %}">
+
+        {% csrf_token %}
+
+        <input type="text" name="name" value="{{ topic.name }}" maxlength="100" required>
+
+        <button type="submit">
+            Save Changes
+        </button>
+
+    </form>
+
+    <br>
+
+    <a href="{% url 'subject_detail' topic.subject.id %}">
+        Cancel
+    </a>
+
+    {% include "accounts/ai_bar.html" %}
+
+</body>
+
+</html>

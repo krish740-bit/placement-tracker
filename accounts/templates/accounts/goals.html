@@ -11,6 +11,14 @@
 
     <h1>Goals</h1>
 
+    {% if messages %}
+    <ul class="messages">
+        {% for message in messages %}
+        <li>{{ message }}</li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+
     <a href="{% url 'add_goal' %}">
         Add Goal
     </a>
@@ -112,7 +120,7 @@
     <a href="{% url 'dashboard' %}">
         Back to Dashboard
     </a>
-    
+
     {% include "accounts/ai_bar.html" %}
 
 

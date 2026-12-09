@@ -19,11 +19,25 @@ class Topic(models.Model):
 
 
 class Question(models.Model):
+    DIFFICULTY_EASY = "Easy"
+    DIFFICULTY_MEDIUM = "Medium"
+    DIFFICULTY_HARD = "Hard"
+    DIFFICULTY_CHOICES = [
+        (DIFFICULTY_EASY, "Easy"),
+        (DIFFICULTY_MEDIUM, "Medium"),
+        (DIFFICULTY_HARD, "Hard"),
+    ]
+
     topic = models.ForeignKey(Topic, on_delete=models.CASCADE)
     title = models.CharField(max_length=200)
     link = models.URLField(blank=True)
+    difficulty = models.CharField(
+        max_length=10, choices=DIFFICULTY_CHOICES, default=DIFFICULTY_MEDIUM
+    )
     solved = models.BooleanField(default=False)
     needs_revision = models.BooleanField(default=False)
+    solved_at = models.DateTimeField(null=True, blank=True)
+    last_revised_at = models.DateTimeField(null=True, blank=True)
 
     def __str__(self):
         return self.title

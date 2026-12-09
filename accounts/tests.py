@@ -1,8 +1,16 @@
+import csv
+import io
 import json
+from datetime import timedelta
 from unittest.mock import patch
 from django.contrib.auth.models import User
+from django.contrib.messages import get_messages
+from django.core.management import call_command
+from django.template.loader import get_template
 from django.test import TestCase, Client
-from accounts.models import Subject, Topic, Question, Goal
+from django.utils import timezone
+from accounts.models import Subject, Topic, Question, Goal, Note
+from accounts.services import DEMO_USER_EMAIL, get_dashboard_context, sanitize_csv_cell
 
 
 class AIAddQuestionTests(TestCase):
@@ -605,3 +613,773 @@ class EditGoalTests(TestCase):
     def test_get_subject_topics_unauthorized_404(self):
         response = self.client.get(f"/subjects/{self.other_subject.id}/topics/")
         self.assertEqual(response.status_code, 404)
+
+
+class SubjectTopicQuestionCRUDTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="student@example.com",
+            email="student@example.com",
+            password="StrongPassword123!",
+        )
+        self.other_user = User.objects.create_user(
+            username="other@example.com",
+            email="other@example.com",
+            password="StrongPassword123!",
+        )
+        self.subject = Subject.objects.create(user=self.user, name="DSA")
+        self.topic = Topic.objects.create(subject=self.subject, name="Arrays")
+        self.question = Question.objects.create(
+            topic=self.topic,
+            title="Two Sum",
+            link="https://leetcode.com/problems/two-sum/",
+            difficulty="Easy",
+        )
+
+        self.other_subject = Subject.objects.create(user=self.other_user, name="Other Sub")
+        self.other_topic = Topic.objects.create(subject=self.other_subject, name="Other Top")
+        self.other_question = Question.objects.create(
+            topic=self.other_topic, title="Other Q"
+        )
+
+        self.client = Client()
+        self.client.login(username="student@example.com", password="StrongPassword123!")
+
+    def test_edit_subject_success_and_validation(self):
+        resp_get = self.client.get(f"/subjects/{self.subject.id}/edit/")
+        self.assertEqual(resp_get.status_code, 200)
+
+        resp_empty = self.client.post(
+            f"/subjects/{self.subject.id}/edit/", data={"name": "   "}
+        )
+        self.assertEqual(resp_empty.status_code, 200)
+        self.assertContains(resp_empty, "cannot be empty")
+
+        resp_ok = self.client.post(
+            f"/subjects/{self.subject.id}/edit/", data={"name": "  Algorithms  "}
+        )
+        self.assertEqual(resp_ok.status_code, 302)
+        self.subject.refresh_from_db()
+        self.assertEqual(self.subject.name, "Algorithms")
+
+    def test_edit_and_delete_subject_ownership_and_post_only(self):
+        self.assertEqual(
+            self.client.get(f"/subjects/{self.other_subject.id}/edit/").status_code, 404
+        )
+        self.assertEqual(
+            self.client.post(f"/subjects/{self.other_subject.id}/delete/").status_code, 404
+        )
+        self.assertEqual(
+            self.client.get(f"/subjects/{self.subject.id}/delete/").status_code, 405
+        )
+        resp_del = self.client.post(f"/subjects/{self.subject.id}/delete/")
+        self.assertEqual(resp_del.status_code, 302)
+        self.assertEqual(resp_del.url, "/dashboard/")
+        self.assertFalse(Subject.objects.filter(id=self.subject.id).exists())
+
+    def test_edit_and_delete_topic_crud_and_isolation(self):
+        resp_get = self.client.get(f"/topics/{self.topic.id}/edit/")
+        self.assertEqual(resp_get.status_code, 200)
+
+        resp_ok = self.client.post(
+            f"/topics/{self.topic.id}/edit/", data={"name": "Arrays & Hashing"}
+        )
+        self.assertEqual(resp_ok.status_code, 302)
+        self.assertEqual(resp_ok.url, f"/subjects/{self.subject.id}/")
+        self.topic.refresh_from_db()
+        self.assertEqual(self.topic.name, "Arrays & Hashing")
+
+        self.assertEqual(
+            self.client.get(f"/topics/{self.other_topic.id}/edit/").status_code, 404
+        )
+        self.assertEqual(
+            self.client.post(f"/topics/{self.other_topic.id}/delete/").status_code, 404
+        )
+        self.assertEqual(
+            self.client.get(f"/topics/{self.topic.id}/delete/").status_code, 405
+        )
+        resp_del = self.client.post(f"/topics/{self.topic.id}/delete/")
+        self.assertEqual(resp_del.status_code, 302)
+        self.assertEqual(resp_del.url, f"/subjects/{self.subject.id}/")
+        self.assertFalse(Topic.objects.filter(id=self.topic.id).exists())
+
+    def test_edit_question_updates_fields_and_timestamps(self):
+        resp_get = self.client.get(f"/questions/{self.question.id}/edit/")
+        self.assertEqual(resp_get.status_code, 200)
+
+        # Invalid URL rejected
+        resp_bad_url = self.client.post(
+            f"/questions/{self.question.id}/edit/",
+            data={
+                "title": "Two Sum",
+                "link": "javascript:alert(1)",
+                "difficulty": "Hard",
+            },
+        )
+        self.assertEqual(resp_bad_url.status_code, 200)
+        self.assertContains(resp_bad_url, "Invalid URL")
+
+        # Valid update marking solved=on
+        resp_ok = self.client.post(
+            f"/questions/{self.question.id}/edit/",
+            data={
+                "title": "Two Sum II",
+                "link": "https://leetcode.com/problems/two-sum-ii-input-array-is-sorted/",
+                "difficulty": "Hard",
+                "solved": "on",
+                "needs_revision": "on",
+            },
+        )
+        self.assertEqual(resp_ok.status_code, 302)
+        self.question.refresh_from_db()
+        self.assertEqual(self.question.title, "Two Sum II")
+        self.assertEqual(self.question.difficulty, "Hard")
+        self.assertTrue(self.question.solved)
+        self.assertTrue(self.question.needs_revision)
+        self.assertIsNotNone(self.question.solved_at)
+
+    def test_delete_question_and_ownership(self):
+        self.assertEqual(
+            self.client.get(f"/questions/{self.other_question.id}/edit/").status_code, 404
+        )
+        self.assertEqual(
+            self.client.post(f"/questions/{self.other_question.id}/delete/").status_code, 404
+        )
+        self.assertEqual(
+            self.client.get(f"/questions/{self.question.id}/delete/").status_code, 405
+        )
+        # Open redirect ignored
+        resp_del = self.client.post(
+            f"/questions/{self.question.id}/delete/",
+            data={"next": "https://evil.example.com/"},
+        )
+        self.assertEqual(resp_del.status_code, 302)
+        self.assertEqual(resp_del.url, f"/topics/{self.topic.id}/")
+        self.assertFalse(Question.objects.filter(id=self.question.id).exists())
+
+    def test_add_question_difficulty_and_url_validation(self):
+        resp_bad_diff = self.client.post(
+            f"/topics/{self.topic.id}/add-question/",
+            data={"title": "Bad Diff", "difficulty": "Impossible"},
+        )
+        self.assertEqual(resp_bad_diff.status_code, 302)
+        self.assertFalse(Question.objects.filter(title="Bad Diff").exists())
+
+        resp_bad_url = self.client.post(
+            f"/topics/{self.topic.id}/add-question/",
+            data={"title": "Bad URL", "link": "ftp://bad.example.com", "difficulty": "Easy"},
+        )
+        self.assertEqual(resp_bad_url.status_code, 302)
+        self.assertFalse(Question.objects.filter(title="Bad URL").exists())
+
+        resp_ok = self.client.post(
+            f"/topics/{self.topic.id}/add-question/",
+            data={"title": "  3Sum  ", "link": "", "difficulty": "hard"},
+        )
+        self.assertEqual(resp_ok.status_code, 302)
+        q = Question.objects.get(title="3Sum")
+        self.assertEqual(q.difficulty, "Hard")
+
+
+class ActivityTimestampsAjaxAndQueueTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="student@example.com",
+            email="student@example.com",
+            password="StrongPassword123!",
+        )
+        self.other_user = User.objects.create_user(
+            username="other@example.com",
+            email="other@example.com",
+            password="StrongPassword123!",
+        )
+        self.subject = Subject.objects.create(user=self.user, name="DSA")
+        self.topic = Topic.objects.create(subject=self.subject, name="Graphs")
+        self.q1 = Question.objects.create(
+            topic=self.topic, title="BFS", difficulty="Easy", needs_revision=True
+        )
+        self.q2 = Question.objects.create(
+            topic=self.topic,
+            title="DFS",
+            difficulty="Medium",
+            needs_revision=True,
+            last_revised_at=timezone.now() - timedelta(days=5),
+        )
+        self.q3 = Question.objects.create(
+            topic=self.topic,
+            title="Dijkstra",
+            difficulty="Hard",
+            needs_revision=True,
+            last_revised_at=timezone.now() - timedelta(days=1),
+        )
+        self.goal = Goal.objects.create(
+            user=self.user, title="Solve Graphs", target=3, subject=self.subject, topic=self.topic
+        )
+
+        self.other_subject = Subject.objects.create(user=self.other_user, name="Other")
+        self.other_topic = Topic.objects.create(subject=self.other_subject, name="Other T")
+        self.other_q = Question.objects.create(topic=self.other_topic, title="Other Q")
+
+        self.client = Client()
+        self.client.login(username="student@example.com", password="StrongPassword123!")
+
+    def test_toggle_solved_updates_solved_at_and_ajax_payload(self):
+        # Standard POST redirect preserved
+        resp_std = self.client.post(f"/questions/{self.q1.id}/toggle-solved/")
+        self.assertEqual(resp_std.status_code, 302)
+        self.assertEqual(resp_std.url, f"/topics/{self.topic.id}/")
+        self.q1.refresh_from_db()
+        self.assertTrue(self.q1.solved)
+        self.assertIsNotNone(self.q1.solved_at)
+
+        # AJAX toggle back to unsolved clears solved_at
+        resp_ajax = self.client.post(
+            f"/questions/{self.q1.id}/toggle-solved/",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(resp_ajax.status_code, 200)
+        data = resp_ajax.json()
+        self.assertTrue(data["success"])
+        self.assertFalse(data["solved"])
+        self.assertIsNone(data["solved_at"])
+        self.assertEqual(data["topic_total_questions"], 3)
+        self.assertEqual(data["topic_solved_questions"], 0)
+        self.assertEqual(data["topic_progress"], 0)
+        self.assertEqual(data["revision_count"], 3)
+
+        # AJAX Accept: application/json toggles back to solved
+        resp_accept = self.client.post(
+            f"/questions/{self.q1.id}/toggle-solved/",
+            HTTP_ACCEPT="application/json",
+        )
+        self.assertEqual(resp_accept.status_code, 200)
+        data2 = resp_accept.json()
+        self.assertTrue(data2["solved"])
+        self.assertIsNotNone(data2["solved_at"])
+        self.assertEqual(data2["topic_solved_questions"], 1)
+        self.assertGreater(data2["topic_progress"], 0)
+        self.assertEqual(len(data2["topic_goals"]), 1)
+
+    def test_ajax_get_rejected_with_405(self):
+        resp = self.client.get(
+            f"/questions/{self.q1.id}/toggle-solved/",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(resp.status_code, 405)
+
+    def test_toggle_revision_ajax_and_mark_revised(self):
+        # Mark q1 as revised (keeps needs_revision=True, sets last_revised_at)
+        resp_mark = self.client.post(
+            f"/questions/{self.q1.id}/mark-revised/",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(resp_mark.status_code, 200)
+        self.q1.refresh_from_db()
+        self.assertTrue(self.q1.needs_revision)
+        self.assertIsNotNone(self.q1.last_revised_at)
+
+        # Toggle revision off via AJAX updates last_revised_at and revision_count
+        resp_rev = self.client.post(
+            f"/questions/{self.q1.id}/toggle-revision/",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(resp_rev.status_code, 200)
+        data = resp_rev.json()
+        self.assertFalse(data["needs_revision"])
+        self.assertIsNotNone(data["last_revised_at"])
+        self.assertEqual(data["revision_count"], 2)
+
+        # Unauthorized mark-revised returns 404
+        resp_unauth = self.client.post(f"/questions/{self.other_q.id}/mark-revised/")
+        self.assertEqual(resp_unauth.status_code, 404)
+
+    def test_smart_revision_queue_ordering_nulls_first_then_oldest(self):
+        resp = self.client.get("/revision/")
+        self.assertEqual(resp.status_code, 200)
+        ordered_ids = [q.id for q in resp.context["questions"]]
+        # q1 has None, q2 is 5 days ago, q3 is 1 day ago
+        self.assertEqual(ordered_ids, [self.q1.id, self.q2.id, self.q3.id])
+
+    def test_topic_detail_search_status_and_difficulty_filters(self):
+        self.q1.solved = True
+        self.q1.save()
+        self.q2.needs_revision = False
+        self.q2.save()
+
+        # Search by substring
+        resp_q = self.client.get(f"/topics/{self.topic.id}/?q=dijk")
+        self.assertEqual(resp_q.status_code, 200)
+        self.assertEqual([q.id for q in resp_q.context["questions"]], [self.q3.id])
+        # Unfiltered stats stay accurate
+        self.assertEqual(resp_q.context["total_questions"], 3)
+        self.assertEqual(resp_q.context["solved_questions"], 1)
+
+        # Status filter
+        resp_solved = self.client.get(f"/topics/{self.topic.id}/?status=solved")
+        self.assertEqual([q.id for q in resp_solved.context["questions"]], [self.q1.id])
+
+        resp_unsolved = self.client.get(f"/topics/{self.topic.id}/?status=unsolved")
+        self.assertEqual(
+            [q.id for q in resp_unsolved.context["questions"]], [self.q2.id, self.q3.id]
+        )
+
+        resp_rev = self.client.get(f"/topics/{self.topic.id}/?status=revision")
+        self.assertEqual(
+            [q.id for q in resp_rev.context["questions"]], [self.q1.id, self.q3.id]
+        )
+
+        # Difficulty filter
+        resp_hard = self.client.get(f"/topics/{self.topic.id}/?difficulty=Hard")
+        self.assertEqual([q.id for q in resp_hard.context["questions"]], [self.q3.id])
+
+
+class DashboardServicesTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="student@example.com",
+            email="student@example.com",
+            password="StrongPassword123!",
+        )
+        self.s1 = Subject.objects.create(user=self.user, name="DSA")
+        self.t1 = Topic.objects.create(subject=self.s1, name="Arrays")
+        now = timezone.now()
+        Question.objects.create(
+            topic=self.t1, title="Q1", difficulty="Easy", solved=True, solved_at=now
+        )
+        Question.objects.create(
+            topic=self.t1,
+            title="Q2",
+            difficulty="Medium",
+            solved=True,
+            solved_at=now - timedelta(days=14),
+            needs_revision=True,
+        )
+        Question.objects.create(
+            topic=self.t1, title="Q3", difficulty="Hard", solved=False
+        )
+        Goal.objects.create(user=self.user, title="Active Goal", target=5)
+        Goal.objects.create(user=self.user, title="Completed Goal", target=2)
+
+        self.client = Client()
+        self.client.login(username="student@example.com", password="StrongPassword123!")
+
+    def test_dashboard_metrics_and_chart_data(self):
+        ctx = get_dashboard_context(self.user)
+        self.assertEqual(ctx["total_subjects"], 1)
+        self.assertEqual(ctx["total_questions"], 3)
+        self.assertEqual(ctx["total_solved"], 2)
+        self.assertEqual(ctx["total_revision"], 1)
+        self.assertEqual(ctx["solved_this_week"], 1)
+        self.assertEqual(ctx["active_goals_count"], 1)
+        self.assertEqual(ctx["completed_goals_count"], 1)
+        self.assertAlmostEqual(ctx["overall_progress"], 66.7)
+        self.assertEqual(ctx["chart_data"]["subject_labels"], ["DSA"])
+        self.assertEqual(
+            ctx["chart_data"]["difficulty_breakdown"]["Easy"],
+            {"total": 1, "solved": 1},
+        )
+        self.assertEqual(
+            ctx["chart_data"]["difficulty_breakdown"]["Hard"],
+            {"total": 1, "solved": 0},
+        )
+
+        resp = self.client.get("/dashboard/")
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'id="dashboard-chart-data"')
+
+
+class ColdStartAndProductivityTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="student@example.com",
+            email="student@example.com",
+            password="StrongPassword123!",
+        )
+        self.other_user = User.objects.create_user(
+            username="other@example.com",
+            email="other@example.com",
+            password="StrongPassword123!",
+        )
+        self.subject = Subject.objects.create(user=self.user, name="DSA")
+        self.topic = Topic.objects.create(subject=self.subject, name="Arrays")
+        self.other_subject = Subject.objects.create(user=self.other_user, name="Secret")
+        self.other_topic = Topic.objects.create(subject=self.other_subject, name="Secret Topic")
+        Question.objects.create(topic=self.other_topic, title="Secret Question")
+
+        self.client = Client()
+        self.client.login(username="student@example.com", password="StrongPassword123!")
+
+    def test_seed_demo_command_is_idempotent(self):
+        out = io.StringIO()
+        call_command("seed_demo", stdout=out)
+        demo_user = User.objects.get(username=DEMO_USER_EMAIL)
+        first_counts = (
+            Subject.objects.filter(user=demo_user).count(),
+            Topic.objects.filter(subject__user=demo_user).count(),
+            Question.objects.filter(topic__subject__user=demo_user).count(),
+            Note.objects.filter(user=demo_user).count(),
+            Goal.objects.filter(user=demo_user).count(),
+        )
+
+        call_command("seed_demo", stdout=out)
+        second_counts = (
+            Subject.objects.filter(user=demo_user).count(),
+            Topic.objects.filter(subject__user=demo_user).count(),
+            Question.objects.filter(topic__subject__user=demo_user).count(),
+            Note.objects.filter(user=demo_user).count(),
+            Goal.objects.filter(user=demo_user).count(),
+        )
+        self.assertEqual(first_counts, second_counts)
+        self.assertGreater(first_counts[0], 0)
+        self.assertGreater(first_counts[2], 0)
+
+    def test_demo_login_post_only_and_logs_in(self):
+        anon = Client()
+        self.assertEqual(anon.get("/login/demo/").status_code, 405)
+
+        resp = anon.post("/login/demo/")
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(resp.url, "/dashboard/")
+        dash = anon.get("/dashboard/")
+        self.assertEqual(dash.status_code, 200)
+        self.assertContains(dash, "Operating Systems")
+
+    def test_bulk_import_questions_validation_and_counts(self):
+        bulk_text = "\n".join(
+            [
+                "",
+                "Two Sum | https://leetcode.com/problems/two-sum/ | Easy",
+                "Valid Title Only",
+                "Valid With Link | https://example.com/q",
+                "Bad Link | javascript:alert(1) | Medium",
+                "Bad Difficulty | https://example.com/q2 | Impossible",
+                "   ",
+                "Extra Pipe | https://example.com/q3 | Hard | Extra",
+            ]
+        )
+        resp = self.client.post(
+            f"/topics/{self.topic.id}/bulk-import/",
+            data={"questions_text": bulk_text},
+        )
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(Question.objects.filter(topic=self.topic).count(), 3)
+        self.assertEqual(Question.objects.get(title="Two Sum").difficulty, "Easy")
+        self.assertEqual(Question.objects.get(title="Valid Title Only").difficulty, "Medium")
+        msgs = [m.message for m in get_messages(resp.wsgi_request)]
+        self.assertTrue(any("Imported 3 question(s)" in m and "Skipped 3" in m for m in msgs))
+
+    def test_starter_pack_import_is_idempotent(self):
+        self.assertEqual(self.client.get("/dashboard/import-starter-pack/").status_code, 405)
+        resp1 = self.client.post("/dashboard/import-starter-pack/")
+        self.assertEqual(resp1.status_code, 302)
+        q_count_1 = Question.objects.filter(topic__subject__user=self.user).count()
+        self.assertGreater(q_count_1, 10)
+
+        resp2 = self.client.post("/dashboard/import-starter-pack/")
+        self.assertEqual(resp2.status_code, 302)
+        q_count_2 = Question.objects.filter(topic__subject__user=self.user).count()
+        self.assertEqual(q_count_1, q_count_2)
+
+    def test_csv_export_columns_isolation_and_formula_safety(self):
+        Question.objects.create(
+            topic=self.topic,
+            title="=CMD('calc')",
+            link="https://example.com/q",
+            difficulty="Hard",
+            solved=True,
+            solved_at=timezone.now(),
+        )
+        Question.objects.create(
+            topic=self.topic,
+            title="  +SUM(A1:A2)",
+            difficulty="Easy",
+        )
+        resp = self.client.get("/export/csv/")
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("text/csv", resp["Content-Type"])
+        self.assertIn("placement_tracker_export.csv", resp["Content-Disposition"])
+
+        rows = list(csv.reader(io.StringIO(resp.content.decode("utf-8"))))
+        self.assertEqual(
+            rows[0],
+            [
+                "Subject",
+                "Topic",
+                "Question Title",
+                "Difficulty",
+                "Link",
+                "Solved",
+                "Needs Revision",
+                "Solved At",
+                "Last Revised At",
+            ],
+        )
+        titles = [r[2] for r in rows[1:]]
+        self.assertIn("'=CMD('calc')", titles)
+        self.assertIn("'  +SUM(A1:A2)", titles)
+        self.assertNotIn("Secret Question", titles)
+        self.assertEqual(sanitize_csv_cell("@SUM(1,2)"), "'@SUM(1,2)")
+
+
+class AIUpgradeAndValidationTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="student@example.com",
+            email="student@example.com",
+            password="StrongPassword123!",
+        )
+        self.other_user = User.objects.create_user(
+            username="other@example.com",
+            email="other@example.com",
+            password="StrongPassword123!",
+        )
+        self.subject = Subject.objects.create(user=self.user, name="DSA")
+        self.topic1 = Topic.objects.create(subject=self.subject, name="Arrays")
+        self.topic2 = Topic.objects.create(subject=self.subject, name="Hashing")
+        self.q1 = Question.objects.create(
+            topic=self.topic1, title="Two Sum", difficulty="Easy", needs_revision=False
+        )
+        self.q_dup1 = Question.objects.create(
+            topic=self.topic1, title="Duplicate Title"
+        )
+        self.q_dup2 = Question.objects.create(
+            topic=self.topic2, title="Duplicate Title"
+        )
+
+        self.other_subject = Subject.objects.create(user=self.other_user, name="Other")
+        self.other_topic = Topic.objects.create(subject=self.other_subject, name="Other T")
+        self.other_q = Question.objects.create(topic=self.other_topic, title="Other Secret")
+
+        self.client = Client()
+        self.client.login(username="student@example.com", password="StrongPassword123!")
+
+    def test_ai_chat_rejects_overlong_message(self):
+        resp = self.client.post(
+            "/ai/chat/",
+            data=json.dumps({"message": "x" * 1001}),
+            content_type="application/json",
+        )
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn("1000 characters", resp.json()["error"])
+
+    @patch("accounts.views.ask_gemini")
+    def test_ai_chat_truncates_long_history(self, mock_ask):
+        mock_ask.return_value = "Ok"
+        long_entry = "Z" * 3000
+        resp = self.client.post(
+            "/ai/chat/",
+            data=json.dumps(
+                {
+                    "message": "Summary?",
+                    "conversation": [{"role": "user", "content": long_entry}],
+                }
+            ),
+            content_type="application/json",
+        )
+        self.assertEqual(resp.status_code, 200)
+        sent_prompt = mock_ask.call_args[0][0]
+        self.assertNotIn("Z" * 1500, sent_prompt)
+
+    def test_ai_add_question_difficulty_validation(self):
+        resp_bad = self.client.post(
+            "/ai/add-question/",
+            data=json.dumps(
+                {"topic": "Arrays", "title": "Valid Q", "difficulty": "Extreme"}
+            ),
+            content_type="application/json",
+        )
+        self.assertEqual(resp_bad.status_code, 400)
+
+        resp_ok = self.client.post(
+            "/ai/add-question/",
+            data=json.dumps(
+                {"topic": "Arrays", "title": "Valid Hard Q", "difficulty": "Hard"}
+            ),
+            content_type="application/json",
+        )
+        self.assertEqual(resp_ok.status_code, 200)
+        self.assertEqual(resp_ok.json()["difficulty"], "Hard")
+        self.assertEqual(Question.objects.get(title="Valid Hard Q").difficulty, "Hard")
+
+    def test_ai_mark_revision_validations_ownership_and_execution(self):
+        # Unauthenticated
+        self.assertEqual(
+            Client()
+            .post(
+                "/ai/mark-revision/",
+                data=json.dumps({"question": "Two Sum", "needs_revision": True}),
+                content_type="application/json",
+            )
+            .status_code,
+            302,
+        )
+        # Non-POST
+        self.assertEqual(self.client.get("/ai/mark-revision/").status_code, 405)
+        # Invalid JSON
+        self.assertEqual(
+            self.client.post(
+                "/ai/mark-revision/", data="{bad", content_type="application/json"
+            ).status_code,
+            400,
+        )
+        # Non-dict
+        self.assertEqual(
+            self.client.post(
+                "/ai/mark-revision/",
+                data=json.dumps(["Two Sum"]),
+                content_type="application/json",
+            ).status_code,
+            400,
+        )
+        # Missing question
+        self.assertEqual(
+            self.client.post(
+                "/ai/mark-revision/",
+                data=json.dumps({"needs_revision": True}),
+                content_type="application/json",
+            ).status_code,
+            400,
+        )
+        # Invalid needs_revision type
+        self.assertEqual(
+            self.client.post(
+                "/ai/mark-revision/",
+                data=json.dumps({"question": "Two Sum", "needs_revision": "maybe"}),
+                content_type="application/json",
+            ).status_code,
+            400,
+        )
+        # Other user's question blocked
+        self.assertEqual(
+            self.client.post(
+                "/ai/mark-revision/",
+                data=json.dumps(
+                    {"question_id": self.other_q.id, "needs_revision": True}
+                ),
+                content_type="application/json",
+            ).status_code,
+            404,
+        )
+        # Ambiguous title rejected with topic list
+        resp_ambig = self.client.post(
+            "/ai/mark-revision/",
+            data=json.dumps({"question": "Duplicate Title", "needs_revision": True}),
+            content_type="application/json",
+        )
+        self.assertEqual(resp_ambig.status_code, 400)
+        self.assertIn("Arrays", resp_ambig.json()["error"])
+        self.assertIn("Hashing", resp_ambig.json()["error"])
+
+        # Disambiguated by topic succeeds
+        resp_disambig = self.client.post(
+            "/ai/mark-revision/",
+            data=json.dumps(
+                {
+                    "question": "Duplicate Title",
+                    "topic": "Hashing",
+                    "needs_revision": True,
+                }
+            ),
+            content_type="application/json",
+        )
+        self.assertEqual(resp_disambig.status_code, 200)
+        self.q_dup2.refresh_from_db()
+        self.assertTrue(self.q_dup2.needs_revision)
+
+        # Marking false updates last_revised_at
+        resp_unmark = self.client.post(
+            "/ai/mark-revision/",
+            data=json.dumps(
+                {
+                    "question": "Duplicate Title",
+                    "topic": "Hashing",
+                    "needs_revision": False,
+                }
+            ),
+            content_type="application/json",
+        )
+        self.assertEqual(resp_unmark.status_code, 200)
+        self.q_dup2.refresh_from_db()
+        self.assertFalse(self.q_dup2.needs_revision)
+        self.assertIsNotNone(self.q_dup2.last_revised_at)
+
+    def test_goal_target_validation_rejects_invalid_values(self):
+        for bad_target in ["", "abc", "0", "-5"]:
+            resp = self.client.post(
+                "/goals/add/",
+                data={"title": "Bad Goal", "target": bad_target},
+            )
+            self.assertEqual(resp.status_code, 200)
+            self.assertContains(resp, "positive whole number")
+
+        goal = Goal.objects.create(user=self.user, title="Good Goal", target=5)
+        resp_edit = self.client.post(
+            f"/goals/edit/{goal.id}/",
+            data={"title": "Good Goal", "target": "not-an-int"},
+        )
+        self.assertEqual(resp_edit.status_code, 200)
+        self.assertContains(resp_edit, "positive whole number")
+        goal.refresh_from_db()
+        self.assertEqual(goal.target, 5)
+
+    def test_registration_validation_and_normalization(self):
+        anon = Client()
+        # Bad email
+        resp_bad_email = anon.post(
+            "/register/",
+            data={
+                "name": "Alice",
+                "email": "not-an-email",
+                "password": "StrongPassword123",
+                "confirm-password": "StrongPassword123",
+            },
+        )
+        self.assertEqual(resp_bad_email.status_code, 200)
+        self.assertContains(resp_bad_email, "valid email")
+
+        # Short password
+        resp_short_pw = anon.post(
+            "/register/",
+            data={
+                "name": "Alice",
+                "email": "alice@example.com",
+                "password": "short",
+                "confirm-password": "short",
+            },
+        )
+        self.assertEqual(resp_short_pw.status_code, 200)
+        self.assertContains(resp_short_pw, "at least 8 characters")
+
+        # Valid registration normalizes email
+        resp_ok = anon.post(
+            "/register/",
+            data={
+                "name": "  Alice  ",
+                "email": "  ALICE@Example.COM ",
+                "password": "StrongPassword123",
+                "confirm-password": "StrongPassword123",
+            },
+        )
+        self.assertEqual(resp_ok.status_code, 302)
+        created = User.objects.get(username="alice@example.com")
+        self.assertEqual(created.first_name, "Alice")
+        self.assertEqual(created.email, "alice@example.com")
+
+        # Duplicate email case-insensitive blocked
+        resp_dup = anon.post(
+            "/register/",
+            data={
+                "name": "Alice 2",
+                "email": "alice@example.com",
+                "password": "StrongPassword123",
+                "confirm-password": "StrongPassword123",
+            },
+        )
+        self.assertEqual(resp_dup.status_code, 200)
+        self.assertContains(resp_dup, "already exists")
+
+    def test_custom_error_templates_exist(self):
+        t404 = get_template("404.html")
+        t500 = get_template("500.html")
+        self.assertIn("404", t404.render({}))
+        self.assertIn("500", t500.render({}))

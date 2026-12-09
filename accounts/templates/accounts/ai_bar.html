@@ -13,7 +13,7 @@
 
         {% csrf_token %}
 
-        <input type="text" id="ai-input" placeholder="Ask your Placement Tracker AI...">
+        <input type="text" id="ai-input" maxlength="1000" placeholder="Ask your Placement Tracker AI...">
 
         <button id="ai-send-btn" type="button">
             Ask
@@ -283,7 +283,8 @@
                     topic_id: actionData.topic_id || null,
                     topic: actionData.topic || "",
                     title: actionData.title || "",
-                    link: actionData.link || ""
+                    link: actionData.link || "",
+                    difficulty: actionData.difficulty || "Medium"
                 })
             });
 
@@ -332,6 +333,92 @@
         }
     }
 
+    async function executeMarkRevision(actionData, confirmBtn, cancelBtn, cardElement) {
+        if (isActionSubmitting) return;
+        isActionSubmitting = true;
+
+        const originalLabel = confirmBtn ? confirmBtn.textContent : "Confirm";
+        if (confirmBtn) {
+            confirmBtn.disabled = true;
+            confirmBtn.textContent = "Updating...";
+        }
+        if (cancelBtn) {
+            cancelBtn.disabled = true;
+        }
+
+        const csrfInput = document.querySelector(
+            '#ai-input-area input[name="csrfmiddlewaretoken"]'
+        );
+        const csrfToken = csrfInput ? csrfInput.value : "";
+
+        try {
+            const response = await fetch("/ai/mark-revision/", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRFToken": csrfToken
+                },
+                body: JSON.stringify({
+                    question: actionData.question || "",
+                    topic: actionData.topic || "",
+                    needs_revision: actionData.needs_revision
+                })
+            });
+
+            const data = await response.json();
+
+            if (response.ok && data.success) {
+                clearPendingAction();
+                if (cardElement) {
+                    cardElement.remove();
+                }
+
+                const successText = data.message || ("Updated revision status for '" + actionData.question + "'.");
+                appendStatusMessage(successText, false);
+
+                aiConversation.push({
+                    role: "assistant",
+                    content: "✅ " + successText
+                });
+                saveAIConversation();
+
+                setTimeout(function () {
+                    window.location.reload();
+                }, 600);
+            } else {
+                isActionSubmitting = false;
+                if (confirmBtn) {
+                    confirmBtn.disabled = false;
+                    confirmBtn.textContent = originalLabel;
+                }
+                if (cancelBtn) {
+                    cancelBtn.disabled = false;
+                }
+                const errorText = (data && data.error) ? data.error : "Failed to update revision status.";
+                appendStatusMessage(errorText, true);
+            }
+        } catch (err) {
+            isActionSubmitting = false;
+            if (confirmBtn) {
+                confirmBtn.disabled = false;
+                confirmBtn.textContent = originalLabel;
+            }
+            if (cancelBtn) {
+                cancelBtn.disabled = false;
+            }
+            appendStatusMessage("Something went wrong while contacting the server.", true);
+        }
+    }
+
+    function appendCardField(card, labelText, valueText) {
+        const labelEl = document.createElement("strong");
+        labelEl.textContent = labelText;
+        card.appendChild(labelEl);
+        const valEl = document.createElement("span");
+        valEl.textContent = valueText;
+        card.appendChild(valEl);
+    }
+
     function createActionCard(actionData) {
         const card = document.createElement("div");
         card.className = "ai-action-card";
@@ -342,31 +429,67 @@
         card.style.backgroundColor = "#fff";
 
         const header = document.createElement("strong");
+
+        if (actionData.type === "mark_revision") {
+            const willMark = Boolean(actionData.needs_revision);
+            header.textContent = willMark
+                ? "Mark question for revision?"
+                : "Mark question as revised / remove from revision?";
+            card.appendChild(header);
+            card.appendChild(document.createElement("br"));
+            card.appendChild(document.createElement("br"));
+
+            appendCardField(card, "Question: ", actionData.question || "");
+            if (actionData.topic && actionData.topic.trim()) {
+                card.appendChild(document.createElement("br"));
+                appendCardField(card, "Topic: ", actionData.topic.trim());
+            }
+            card.appendChild(document.createElement("br"));
+            appendCardField(card, "Action: ", willMark ? "Add to Revision" : "Remove from Revision");
+
+            card.appendChild(document.createElement("br"));
+            card.appendChild(document.createElement("br"));
+
+            const btnBox = document.createElement("div");
+            btnBox.style.display = "flex";
+            btnBox.style.gap = "8px";
+
+            const confirmBtn = document.createElement("button");
+            confirmBtn.type = "button";
+            confirmBtn.textContent = willMark ? "Mark for Revision" : "Mark Revised";
+
+            const cancelBtn = document.createElement("button");
+            cancelBtn.type = "button";
+            cancelBtn.textContent = "Cancel";
+
+            confirmBtn.addEventListener("click", function () {
+                executeMarkRevision(actionData, confirmBtn, cancelBtn, card);
+            });
+
+            cancelBtn.addEventListener("click", function () {
+                clearPendingAction();
+                card.remove();
+            });
+
+            btnBox.appendChild(confirmBtn);
+            btnBox.appendChild(cancelBtn);
+            card.appendChild(btnBox);
+            return card;
+        }
+
         header.textContent = "Add this question?";
         card.appendChild(header);
-
         card.appendChild(document.createElement("br"));
         card.appendChild(document.createElement("br"));
 
-        // Question title
-        const qLabel = document.createElement("strong");
-        qLabel.textContent = "Question: ";
-        card.appendChild(qLabel);
-        const qSpan = document.createElement("span");
-        qSpan.textContent = actionData.title || "";
-        card.appendChild(qSpan);
-
+        appendCardField(card, "Question: ", actionData.title || "");
         card.appendChild(document.createElement("br"));
+        appendCardField(card, "Topic: ", actionData.topic || "");
+        if (actionData.difficulty && actionData.difficulty.trim()) {
+            card.appendChild(document.createElement("br"));
+            appendCardField(card, "Difficulty: ", actionData.difficulty.trim());
+        }
 
-        // Topic name
-        const tLabel = document.createElement("strong");
-        tLabel.textContent = "Topic: ";
-        card.appendChild(tLabel);
-        const tSpan = document.createElement("span");
-        tSpan.textContent = actionData.topic || "";
-        card.appendChild(tSpan);
-
-        // Link (if present)
         if (actionData.link && actionData.link.trim()) {
             card.appendChild(document.createElement("br"));
             const lLabel = document.createElement("strong");
@@ -390,7 +513,6 @@
         card.appendChild(document.createElement("br"));
         card.appendChild(document.createElement("br"));
 
-        // Buttons
         const btnBox = document.createElement("div");
         btnBox.style.display = "flex";
         btnBox.style.gap = "8px";
@@ -436,10 +558,10 @@
                 let content = item.content || "";
 
                 // Don't display internal AI action instructions in history
-                content = content.replace(
-                    /\[ACTION:add_question\][\s\S]*?\[\/ACTION\]/g,
-                    ""
-                ).trim();
+                content = content
+                    .replace(/\[ACTION:add_question\][\s\S]*?\[\/ACTION\]/g, "")
+                    .replace(/\[ACTION:mark_revision\][\s\S]*?\[\/ACTION\]/g, "")
+                    .trim();
 
                 if (!content) return;
 
@@ -496,6 +618,11 @@
 
         const message = input.value.trim();
         if (!message) return;
+
+        if (message.length > 1000) {
+            appendStatusMessage("Message cannot exceed 1000 characters.", true);
+            return;
+        }
 
         aiConversation.push({
             role: "user",
@@ -561,25 +688,27 @@
             }
 
             if (response.ok && data.reply) {
-                const actionMatch = data.reply.match(
+                const addMatch = data.reply.match(
                     /\[ACTION:add_question\]([\s\S]*?)\[\/ACTION\]/
                 );
+                const revMatch = data.reply.match(
+                    /\[ACTION:mark_revision\]([\s\S]*?)\[\/ACTION\]/
+                );
 
-                if (actionMatch) {
-                    const actionText = actionMatch[1];
+                if (addMatch) {
+                    const actionText = addMatch[1];
                     const topicMatch = actionText.match(/Topic:\s*(.*)/i);
                     const titleMatch = actionText.match(/Title:\s*(.*)/i);
                     const linkMatch = actionText.match(/Link:\s*(.*)/i);
+                    const diffMatch = actionText.match(/Difficulty:\s*(.*)/i);
 
                     const parsedTopic = topicMatch ? topicMatch[1].trim() : "";
                     const parsedTitle = titleMatch ? titleMatch[1].trim() : "";
                     const parsedLink = linkMatch ? linkMatch[1].trim() : "";
+                    const parsedDifficulty = diffMatch ? diffMatch[1].trim() : "Medium";
 
                     const cleanReply = data.reply
-                        .replace(
-                            /\[ACTION:add_question\][\s\S]*?\[\/ACTION\]/,
-                            ""
-                        )
+                        .replace(/\[ACTION:add_question\][\s\S]*?\[\/ACTION\]/, "")
                         .trim();
 
                     if (cleanReply) {
@@ -602,12 +731,53 @@
                         topic_id: resolvedTopicId,
                         title: parsedTitle,
                         link: parsedLink,
+                        difficulty: parsedDifficulty || "Medium",
                         status: "pending",
                         createdAt: Date.now()
                     };
 
                     savePendingAction(pendingAction);
+                    const card = createActionCard(pendingAction);
+                    messages.appendChild(card);
+                    messages.scrollTop = messages.scrollHeight;
 
+                } else if (revMatch) {
+                    const actionText = revMatch[1];
+                    const questionMatch = actionText.match(/Question:\s*(.*)/i);
+                    const topicMatch = actionText.match(/Topic:\s*(.*)/i);
+                    const needsRevMatch = actionText.match(/NeedsRevision:\s*(.*)/i);
+
+                    const parsedQuestion = questionMatch ? questionMatch[1].trim() : "";
+                    let parsedTopic = topicMatch ? topicMatch[1].trim() : "";
+                    if (!parsedTopic && currentTopicName) {
+                        parsedTopic = currentTopicName;
+                    }
+                    const needsRevRaw = needsRevMatch ? needsRevMatch[1].trim().toLowerCase() : "false";
+                    const needsRevision = needsRevRaw === "true";
+
+                    const cleanReply = data.reply
+                        .replace(/\[ACTION:mark_revision\][\s\S]*?\[\/ACTION\]/, "")
+                        .trim();
+
+                    if (cleanReply) {
+                        aiConversation.push({
+                            role: "assistant",
+                            content: cleanReply
+                        });
+                        saveAIConversation();
+                        appendBotMessage(formatAIResponse(cleanReply));
+                    }
+
+                    const pendingAction = {
+                        type: "mark_revision",
+                        question: parsedQuestion,
+                        topic: parsedTopic,
+                        needs_revision: needsRevision,
+                        status: "pending",
+                        createdAt: Date.now()
+                    };
+
+                    savePendingAction(pendingAction);
                     const card = createActionCard(pendingAction);
                     messages.appendChild(card);
                     messages.scrollTop = messages.scrollHeight;

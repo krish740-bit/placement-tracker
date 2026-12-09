@@ -18,13 +18,29 @@
 
     <h1>{{ topic.name }}</h1>
 
+    {% if messages %}
+    <ul class="messages">
+        {% for message in messages %}
+        <li>{{ message }}</li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+
+    <div>
+        <a href="{% url 'edit_topic' topic.id %}">Edit Topic</a>
+        <form method="POST" action="{% url 'delete_topic' topic.id %}" style="display: inline;">
+            {% csrf_token %}
+            <button type="submit">Delete Topic</button>
+        </form>
+    </div>
+
     <h2>Progress</h2>
 
-    <p>
+    <p id="topic-solved-summary">
         {{ solved_questions }} / {{ total_questions }} questions solved
     </p>
 
-    <p>
+    <p id="topic-progress-summary">
         Progress: {{ progress|floatformat:0 }}%
     </p>
 
@@ -38,13 +54,13 @@
 
     {% for item in topic_goal_data %}
 
-    <div>
+    <div data-goal-id="{{ item.goal.id }}">
 
         <h3>
             {{ item.goal.title }}
         </h3>
 
-        <p>
+        <p class="js-goal-text">
             {{ item.completed }}
             /
             {{ item.target }}
@@ -58,7 +74,7 @@
                 background: #ddd;
             ">
 
-            <div style="
+            <div class="js-goal-bar" style="
                     width: {{ item.progress }}%;
                     height: 10px;
                     background: #777;
@@ -87,14 +103,52 @@
 
         {% csrf_token %}
 
-        <input type="text" name="title" placeholder="Question title" required>
+        <input type="text" name="title" placeholder="Question title" maxlength="200" required>
 
         <input type="url" name="link" placeholder="Question URL">
+
+        <select name="difficulty">
+            {% for value, label in difficulty_choices %}
+            <option value="{{ value }}" {% if value == "Medium" %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
 
         <button type="submit">
             Add Question
         </button>
 
+    </form>
+
+    <h2>Bulk Import Questions</h2>
+
+    <form method="POST" action="{% url 'bulk_import_questions' topic.id %}">
+        {% csrf_token %}
+        <textarea name="questions_text" rows="4" cols="60" placeholder="One per line: Title | Link | Difficulty (Link & Difficulty optional)"></textarea>
+        <br>
+        <button type="submit">Bulk Import</button>
+    </form>
+
+    <h2>Filter Questions</h2>
+
+    <form method="GET" action="{% url 'topic_detail' topic.id %}">
+        <input type="text" name="q" value="{{ q }}" placeholder="Search title...">
+
+        <select name="status">
+            <option value="all" {% if status_filter == "all" %}selected{% endif %}>All Statuses</option>
+            <option value="solved" {% if status_filter == "solved" %}selected{% endif %}>Solved</option>
+            <option value="unsolved" {% if status_filter == "unsolved" %}selected{% endif %}>Unsolved</option>
+            <option value="revision" {% if status_filter == "revision" %}selected{% endif %}>Needs Revision</option>
+        </select>
+
+        <select name="difficulty">
+            <option value="all" {% if difficulty_filter == "all" %}selected{% endif %}>All Difficulties</option>
+            {% for value, label in difficulty_choices %}
+            <option value="{{ value }}" {% if difficulty_filter == value %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+
+        <button type="submit">Filter</button>
+        <a href="{% url 'topic_detail' topic.id %}">Reset</a>
     </form>
 
 
@@ -106,37 +160,38 @@
 
         {% for question in questions %}
 
-        <li>
+        <li data-question-id="{{ question.id }}">
 
             <strong>{{ question.title }}</strong>
+            <span>({{ question.difficulty }})</span>
 
             {% if question.link %}
 
-            <a href="{{ question.link }}" target="_blank">
+            <a href="{{ question.link }}" target="_blank" rel="noopener noreferrer">
                 Open
             </a>
 
             {% endif %}
 
+            <a href="{% url 'edit_question' question.id %}">Edit</a>
+
+            <form method="POST" action="{% url 'delete_question' question.id %}" style="display: inline;">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{% url 'topic_detail' topic.id %}">
+                <button type="submit">Delete</button>
+            </form>
 
             <p>
-
                 Solved:
-
-                {% if question.solved %}
-                Yes
-                {% else %}
-                No
-                {% endif %}
-
+                <span class="js-solved-status">{% if question.solved %}Yes{% else %}No{% endif %}</span>
+                <span class="js-solved-at">{% if question.solved_at %} ({{ question.solved_at|date:"Y-m-d" }}){% endif %}</span>
             </p>
 
-
-            <form method="POST" action="{% url 'toggle_question_solved' question.id %}">
+            <form method="POST" action="{% url 'toggle_question_solved' question.id %}" class="js-toggle-solved-form">
 
                 {% csrf_token %}
 
-                <button type="submit">
+                <button type="submit" class="js-toggle-solved-btn">
 
                     {% if question.solved %}
                     Mark as Unsolved
@@ -150,25 +205,19 @@
 
 
             <p>
-
                 Revision:
-
-                {% if question.needs_revision %}
-                Yes
-                {% else %}
-                No
-                {% endif %}
-
+                <span class="js-revision-status">{% if question.needs_revision %}Yes{% else %}No{% endif %}</span>
+                <span class="js-last-revised-at">{% if question.last_revised_at %} (Last revised: {{ question.last_revised_at|date:"Y-m-d" }}){% endif %}</span>
             </p>
 
 
-            <form method="POST" action="{% url 'toggle_question_revision' question.id %}">
+            <form method="POST" action="{% url 'toggle_question_revision' question.id %}" class="js-toggle-revision-form">
 
                 {% csrf_token %}
 
                 <input type="hidden" name="next" value="{% url 'topic_detail' topic.id %}">
 
-                <button type="submit">
+                <button type="submit" class="js-toggle-revision-btn">
 
                     {% if question.needs_revision %}
                     Remove from Revision
@@ -179,6 +228,14 @@
                 </button>
 
             </form>
+
+            {% if question.needs_revision %}
+            <form method="POST" action="{% url 'mark_question_revised' question.id %}" class="js-mark-revised-form" style="display: inline;">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{% url 'topic_detail' topic.id %}">
+                <button type="submit">Mark Revised</button>
+            </form>
+            {% endif %}
 
         </li>
 
@@ -200,6 +257,115 @@
     <a href="{% url 'subject_detail' topic.subject.id %}">
         Back to {{ topic.subject.name }}
     </a>
+
+    <script>
+        (function () {
+            function updateTopicSummary(data) {
+                const solvedSummary = document.getElementById("topic-solved-summary");
+                const progressSummary = document.getElementById("topic-progress-summary");
+
+                if (solvedSummary) {
+                    solvedSummary.textContent =
+                        data.topic_solved_questions + " / " + data.topic_total_questions + " questions solved";
+                }
+                if (progressSummary) {
+                    progressSummary.textContent =
+                        "Progress: " + Math.round(data.topic_progress) + "%";
+                }
+
+                if (Array.isArray(data.topic_goals)) {
+                    data.topic_goals.forEach(function (goalItem) {
+                        const goalEl = document.querySelector('[data-goal-id="' + goalItem.id + '"]');
+                        if (!goalEl) return;
+                        const textEl = goalEl.querySelector(".js-goal-text");
+                        const barEl = goalEl.querySelector(".js-goal-bar");
+                        if (textEl) {
+                            textEl.textContent =
+                                goalItem.completed + " / " + goalItem.target + " — " + Math.round(goalItem.progress) + "%";
+                        }
+                        if (barEl) {
+                            barEl.style.width = goalItem.progress + "%";
+                        }
+                    });
+                }
+            }
+
+            function updateQuestionRow(row, data) {
+                const solvedStatus = row.querySelector(".js-solved-status");
+                const solvedAt = row.querySelector(".js-solved-at");
+                const solvedBtn = row.querySelector(".js-toggle-solved-btn");
+
+                if (solvedStatus) {
+                    solvedStatus.textContent = data.solved ? "Yes" : "No";
+                }
+                if (solvedAt) {
+                    solvedAt.textContent = data.solved_at
+                        ? " (" + data.solved_at.slice(0, 10) + ")"
+                        : "";
+                }
+                if (solvedBtn) {
+                    solvedBtn.textContent = data.solved ? "Mark as Unsolved" : "Mark as Solved";
+                }
+
+                const revStatus = row.querySelector(".js-revision-status");
+                const revAt = row.querySelector(".js-last-revised-at");
+                const revBtn = row.querySelector(".js-toggle-revision-btn");
+
+                if (revStatus) {
+                    revStatus.textContent = data.needs_revision ? "Yes" : "No";
+                }
+                if (revAt) {
+                    revAt.textContent = data.last_revised_at
+                        ? " (Last revised: " + data.last_revised_at.slice(0, 10) + ")"
+                        : "";
+                }
+                if (revBtn) {
+                    revBtn.textContent = data.needs_revision ? "Remove from Revision" : "Add to Revision";
+                }
+            }
+
+            document.querySelectorAll(".js-toggle-solved-form, .js-toggle-revision-form, .js-mark-revised-form").forEach(function (form) {
+                form.addEventListener("submit", async function (event) {
+                    event.preventDefault();
+                    const row = form.closest("li[data-question-id]");
+                    const btn = form.querySelector('button[type="submit"]');
+                    const csrfInput = form.querySelector('input[name="csrfmiddlewaretoken"]');
+                    const csrfToken = csrfInput ? csrfInput.value : "";
+
+                    if (btn) btn.disabled = true;
+
+                    try {
+                        const response = await fetch(form.action, {
+                            method: "POST",
+                            headers: {
+                                "X-Requested-With": "XMLHttpRequest",
+                                "Accept": "application/json",
+                                "X-CSRFToken": csrfToken
+                            },
+                            body: new FormData(form)
+                        });
+
+                        if (!response.ok) {
+                            form.submit();
+                            return;
+                        }
+
+                        const data = await response.json();
+                        if (data && data.success) {
+                            if (row) updateQuestionRow(row, data);
+                            updateTopicSummary(data);
+                        } else {
+                            form.submit();
+                        }
+                    } catch (err) {
+                        form.submit();
+                    } finally {
+                        if (btn) btn.disabled = false;
+                    }
+                });
+            });
+        })();
+    </script>
 
     {% include "accounts/ai_bar.html" %}
 

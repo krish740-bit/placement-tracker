@@ -14,11 +14,15 @@
 
     <h1>Edit Note</h1>
 
+    {% if error %}
+    <p>{{ error }}</p>
+    {% endif %}
+
     <form method="POST" action="{% url 'edit_note' note.id %}">
 
         {% csrf_token %}
 
-        <input type="text" name="title" value="{{ note.title }}" required>
+        <input type="text" name="title" value="{{ note.title }}" maxlength="200" required>
 
         <br><br>
 
@@ -55,7 +59,7 @@
     <a href="{% url 'subject_detail' note.subject.id %}">
         Cancel
     </a>
-    
+
     {% include "accounts/ai_bar.html" %}
 
 </body>

@@ -14,23 +14,49 @@
 
     <h1>Welcome to Placement Tracker</h1>
 
+    {% if messages %}
+    <ul class="messages">
+        {% for message in messages %}
+        <li>{{ message }}</li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+
+    <h2>Overview</h2>
+    <ul>
+        <li>Subjects: {{ total_subjects }}</li>
+        <li>Questions Solved: {{ total_solved }} / {{ total_questions }} ({{ overall_progress }}%)</li>
+        <li>Solved This Week: {{ solved_this_week }}</li>
+        <li>Needs Revision: {{ total_revision }}</li>
+        <li>Active Goals: {{ active_goals_count }} | Completed Goals: {{ completed_goals_count }}</li>
+    </ul>
+
+    <div>
+        <a href="{% url 'revision' %}">
+            Revision
+        </a>
+
+        <a href="{% url 'goals' %}">
+            Goals
+        </a>
+
+        <a href="{% url 'export_csv' %}">
+            Export CSV
+        </a>
+
+        <form method="POST" action="{% url 'import_starter_pack' %}" style="display: inline;">
+            {% csrf_token %}
+            <button type="submit">Import Starter Pack</button>
+        </form>
+    </div>
 
     <h2>Your Subjects</h2>
-
-    <a href="{% url 'revision' %}">
-        Revision
-    </a>
-
-    <a href="{% url 'goals' %}">
-        Goals
-    </a>
-
 
     <form method="POST" action="{% url 'add_subject' %}">
 
         {% csrf_token %}
 
-        <input type="text" name="name" placeholder="Enter subject name" required>
+        <input type="text" name="name" placeholder="Enter subject name" maxlength="100" required>
 
         <button type="submit">
             Add Subject
@@ -54,7 +80,15 @@
             <p>
                 Progress:
                 {{ item.progress|floatformat:0 }}%
+                ({{ item.solved_questions }} / {{ item.total_questions }} questions solved)
             </p>
+
+            <a href="{% url 'edit_subject' item.subject.id %}">Edit</a>
+
+            <form method="POST" action="{% url 'delete_subject' item.subject.id %}" style="display: inline;">
+                {% csrf_token %}
+                <button type="submit">Delete</button>
+            </form>
 
         </li>
 
@@ -75,6 +109,8 @@
         {% csrf_token %}
         <button type="submit" id="logout-button">Logout</button>
     </form>
+
+    {{ chart_data|json_script:"dashboard-chart-data" }}
 
     {% include "accounts/ai_bar.html" %}
 

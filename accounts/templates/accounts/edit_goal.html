@@ -9,15 +9,19 @@
 
     <h1>Edit Goal</h1>
 
+    {% if error %}
+    <p>{{ error }}</p>
+    {% endif %}
+
     <form method="POST">
 
         {% csrf_token %}
 
-        <input type="text" name="title" value="{{ goal.title }}" required>
+        <input type="text" name="title" value="{{ form_title|default:goal.title }}" maxlength="200" required>
 
         <br><br>
 
-        <input type="number" name="target" min="1" value="{{ goal.target }}" required>
+        <input type="number" name="target" min="1" value="{{ form_target|default:goal.target }}" required>
 
         <br><br>
 

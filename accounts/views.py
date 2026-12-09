@@ -1,48 +1,107 @@
+import csv
 import json
-from .ai_context import build_user_context, build_page_context
-from django.contrib.auth import authenticate, login as auth_login
-from django.contrib.auth.models import User
-from django.shortcuts import redirect, render, get_object_or_404
-from django.contrib.auth.decorators import login_required
-from django.contrib.auth import logout
-from django.http import JsonResponse, HttpResponseNotAllowed
 import logging
+
+from django.contrib import messages
+from django.contrib.auth import authenticate, login as auth_login, logout
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
-from django.core.validators import URLValidator
+from django.core.validators import validate_email
+from django.db import transaction
+from django.http import HttpResponse, HttpResponseNotAllowed, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
+from .ai_context import build_page_context, build_user_context
+from .ai_service import ask_gemini
+from .models import Goal, Note, Question, Subject, Topic
+from .services import (
+    ensure_demo_user_seeded,
+    get_dashboard_context,
+    get_question_toggle_payload,
+    get_smart_revision_queryset,
+    get_subject_detail_context,
+    get_topic_detail_context,
+    get_user_goals_data,
+    import_starter_pack_for_user,
+    normalize_difficulty,
+    sanitize_csv_cell,
+    validate_question_url,
+)
+
 logger = logging.getLogger(__name__)
 
-from .models import Subject, Topic, Question, Note, Goal
-from .ai_service import ask_gemini
+
+def _is_ajax_request(request):
+    return (
+        request.headers.get("X-Requested-With") == "XMLHttpRequest"
+        or "application/json" in request.headers.get("Accept", "")
+    )
+
+
+def _safe_redirect_url(request, raw_url, fallback_url):
+    if raw_url and url_has_allowed_host_and_scheme(
+        url=raw_url,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        return raw_url
+    return fallback_url
 
 
 def register(request):
 
     if request.method == "POST":
 
-        name = request.POST.get("name")
-        email = request.POST.get("email")
-        password = request.POST.get("password")
-        confirm_password = request.POST.get("confirm-password")
+        name = (request.POST.get("name") or "").strip()
+        email = (request.POST.get("email") or "").strip().lower()
+        password = request.POST.get("password") or ""
+        confirm_password = request.POST.get("confirm-password") or ""
+
+        context = {"name": name, "email": email}
+
+        if not name:
+            context["error"] = "Name is required."
+            return render(request, "accounts/register.html", context)
+
+        if len(name) > 150:
+            context["error"] = "Name cannot exceed 150 characters."
+            return render(request, "accounts/register.html", context)
+
+        if not email:
+            context["error"] = "Email is required."
+            return render(request, "accounts/register.html", context)
+
+        if len(email) > 254:
+            context["error"] = "Email cannot exceed 254 characters."
+            return render(request, "accounts/register.html", context)
+
+        try:
+            validate_email(email)
+        except ValidationError:
+            context["error"] = "Please enter a valid email address."
+            return render(request, "accounts/register.html", context)
+
+        if len(password) < 8:
+            context["error"] = "Password must be at least 8 characters long."
+            return render(request, "accounts/register.html", context)
 
         if password != confirm_password:
-            return render(
-                request, "accounts/register.html", {"error": "Passwords do not match."}
-            )
+            context["error"] = "Passwords do not match."
+            return render(request, "accounts/register.html", context)
 
-        if User.objects.filter(username=email).exists():
-            return render(
-                request,
-                "accounts/register.html",
-                {"error": "An account with this email already exists."},
-            )
+        if User.objects.filter(username__iexact=email).exists():
+            context["error"] = "An account with this email already exists."
+            return render(request, "accounts/register.html", context)
 
         User.objects.create_user(
             username=email, email=email, password=password, first_name=name
         )
 
+        messages.success(request, "Account created successfully. Please log in.")
         return redirect("login")
 
     return render(request, "accounts/register.html")
@@ -52,56 +111,39 @@ def login(request):
 
     if request.method == "POST":
 
-        email = request.POST.get("email")
-        password = request.POST.get("password")
+        raw_email = (request.POST.get("email") or "").strip()
+        email_lower = raw_email.lower()
+        password = request.POST.get("password") or ""
 
-        user = authenticate(request, username=email, password=password)
+        user = authenticate(request, username=email_lower, password=password)
+        if user is None and raw_email and raw_email != email_lower:
+            user = authenticate(request, username=raw_email, password=password)
 
         if user is not None:
             auth_login(request, user)
             return redirect("dashboard")
 
         return render(
-            request, "accounts/login.html", {"error": "Invalid email or password."}
+            request,
+            "accounts/login.html",
+            {"error": "Invalid email or password.", "email": raw_email},
         )
 
     return render(request, "accounts/login.html")
 
 
+@require_POST
+def demo_login(request):
+    demo_user = ensure_demo_user_seeded()
+    auth_login(request, demo_user, backend="django.contrib.auth.backends.ModelBackend")
+    messages.info(request, "Signed in to the Demo Student account.")
+    return redirect("dashboard")
+
+
 @login_required
 def dashboard(request):
-
-    subjects = Subject.objects.filter(user=request.user)
-
-    subject_data = []
-
-    for subject in subjects:
-
-        topics = Topic.objects.filter(subject=subject)
-
-        topic_progress_values = []
-
-        for topic in topics:
-
-            total_questions = Question.objects.filter(topic=topic).count()
-
-            solved_questions = Question.objects.filter(topic=topic, solved=True).count()
-
-            if total_questions > 0:
-                topic_progress = (solved_questions / total_questions) * 100
-            else:
-                topic_progress = 0
-
-            topic_progress_values.append(topic_progress)
-
-        if topic_progress_values:
-            subject_progress = sum(topic_progress_values) / len(topic_progress_values)
-        else:
-            subject_progress = 0
-
-        subject_data.append({"subject": subject, "progress": subject_progress})
-
-    return render(request, "accounts/dashboard.html", {"subject_data": subject_data})
+    context = get_dashboard_context(request.user)
+    return render(request, "accounts/dashboard.html", context)
 
 
 @require_POST
@@ -115,10 +157,15 @@ def add_subject(request):
 
     if request.method == "POST":
 
-        subject_name = request.POST.get("name", "").strip()
+        subject_name = (request.POST.get("name") or "").strip()
 
-        if subject_name:
+        if not subject_name:
+            messages.error(request, "Subject name cannot be empty.")
+        elif len(subject_name) > 100:
+            messages.error(request, "Subject name cannot exceed 100 characters.")
+        else:
             Subject.objects.create(user=request.user, name=subject_name)
+            messages.success(request, f"Added subject '{subject_name}'.")
 
         return redirect("dashboard")
 
@@ -129,95 +176,57 @@ def add_subject(request):
 
 
 @login_required
-def subject_detail(request, subject_id):
+def edit_subject(request, subject_id):
 
     subject = get_object_or_404(Subject, id=subject_id, user=request.user)
 
-    topics = Topic.objects.filter(subject=subject)
+    if request.method == "POST":
+        name = (request.POST.get("name") or "").strip()
+        if not name:
+            return render(
+                request,
+                "accounts/edit_subject.html",
+                {"subject": subject, "error": "Subject name cannot be empty."},
+            )
+        if len(name) > 100:
+            return render(
+                request,
+                "accounts/edit_subject.html",
+                {
+                    "subject": subject,
+                    "error": "Subject name cannot exceed 100 characters.",
+                },
+            )
 
-    subject_goals = Goal.objects.filter(
-        user=request.user, subject=subject, topic__isnull=True
-    )
-
-    subject_goal_data = []
-
-    for goal in subject_goals:
-
-        questions = Question.objects.filter(topic__subject=subject)
-
-        completed = questions.filter(solved=True).count()
-
-        if goal.target > 0:
-            progress = (completed / goal.target) * 100
-        else:
-            progress = 0
-
-        progress = min(progress, 100)
-
-        subject_goal_data.append(
-            {
-                "goal": goal,
-                "completed": completed,
-                "target": goal.target,
-                "progress": progress,
-            }
+        subject.name = name
+        subject.save()
+        messages.success(request, f"Updated subject '{subject.name}'.")
+        fallback_url = redirect("dashboard").url
+        target_url = _safe_redirect_url(
+            request, request.POST.get("next"), fallback_url
         )
+        return redirect(target_url)
 
-    topic_data = []
+    return render(request, "accounts/edit_subject.html", {"subject": subject})
 
-    weak_topics = []
 
-    for topic in topics:
+@login_required
+@require_POST
+def delete_subject(request, subject_id):
 
-        questions = Question.objects.filter(topic=topic)
+    subject = get_object_or_404(Subject, id=subject_id, user=request.user)
+    subject_name = subject.name
+    subject.delete()
+    messages.success(request, f"Deleted subject '{subject_name}'.")
+    return redirect("dashboard")
 
-        total_questions = questions.count()
 
-        solved_questions = questions.filter(solved=True).count()
+@login_required
+def subject_detail(request, subject_id):
 
-        if total_questions > 0:
-            progress = (solved_questions / total_questions) * 100
-        else:
-            progress = 0
-
-        topic_data.append(
-            {
-                "topic": topic,
-                "total_questions": total_questions,
-                "solved_questions": solved_questions,
-                "progress": progress,
-            }
-        )
-
-        if progress < 50 and total_questions > 0:
-            weak_topics.append({"topic": topic, "progress": progress})
-
-    # Subject-level question statistics
-    all_questions = Question.objects.filter(topic__subject=subject)
-
-    total_questions = all_questions.count()
-
-    solved_questions = all_questions.filter(solved=True).count()
-
-    revision_questions = all_questions.filter(needs_revision=True).count()
-
-    # Subject notes
-    notes = Note.objects.filter(subject=subject, user=request.user)
-
-    return render(
-        request,
-        "accounts/subject_detail.html",
-        {
-            "subject": subject,
-            "topic_data": topic_data,
-            "notes": notes,
-            "total_questions": total_questions,
-            "solved_questions": solved_questions,
-            "revision_questions": revision_questions,
-            "weak_topics": weak_topics,
-            "subject_goal_data": subject_goal_data,
-        },
-    )
+    subject = get_object_or_404(Subject, id=subject_id, user=request.user)
+    context = get_subject_detail_context(request.user, subject)
+    return render(request, "accounts/subject_detail.html", context)
 
 
 @login_required
@@ -227,70 +236,75 @@ def add_topic(request, subject_id):
 
     if request.method == "POST":
 
-        topic_name = request.POST.get("name")
+        topic_name = (request.POST.get("name") or "").strip()
 
-        if topic_name:
+        if not topic_name:
+            messages.error(request, "Topic name cannot be empty.")
+        elif len(topic_name) > 100:
+            messages.error(request, "Topic name cannot exceed 100 characters.")
+        else:
             Topic.objects.create(subject=subject, name=topic_name)
+            messages.success(request, f"Added topic '{topic_name}'.")
 
     return redirect("subject_detail", subject_id=subject.id)
+
+
+@login_required
+def edit_topic(request, topic_id):
+
+    topic = get_object_or_404(Topic, id=topic_id, subject__user=request.user)
+
+    if request.method == "POST":
+        name = (request.POST.get("name") or "").strip()
+        if not name:
+            return render(
+                request,
+                "accounts/edit_topic.html",
+                {"topic": topic, "error": "Topic name cannot be empty."},
+            )
+        if len(name) > 100:
+            return render(
+                request,
+                "accounts/edit_topic.html",
+                {"topic": topic, "error": "Topic name cannot exceed 100 characters."},
+            )
+
+        topic.name = name
+        topic.save()
+        messages.success(request, f"Updated topic '{topic.name}'.")
+        fallback_url = redirect("subject_detail", subject_id=topic.subject.id).url
+        target_url = _safe_redirect_url(
+            request, request.POST.get("next"), fallback_url
+        )
+        return redirect(target_url)
+
+    return render(request, "accounts/edit_topic.html", {"topic": topic})
+
+
+@login_required
+@require_POST
+def delete_topic(request, topic_id):
+
+    topic = get_object_or_404(Topic, id=topic_id, subject__user=request.user)
+    subject_id = topic.subject.id
+    topic_name = topic.name
+    topic.delete()
+    messages.success(request, f"Deleted topic '{topic_name}'.")
+    return redirect("subject_detail", subject_id=subject_id)
 
 
 @login_required
 def topic_detail(request, topic_id):
 
     topic = get_object_or_404(Topic, id=topic_id, subject__user=request.user)
-
-    questions = Question.objects.filter(topic=topic)
-
-    topic_goals = Goal.objects.filter(user=request.user, topic=topic).select_related(
-        "topic"
+    context = get_topic_detail_context(
+        request.user,
+        topic,
+        q=request.GET.get("q", ""),
+        status=request.GET.get("status", "all"),
+        difficulty=request.GET.get("difficulty", "all"),
     )
-
-    topic_goal_data = []
-
-    for goal in topic_goals:
-
-        questions = Question.objects.filter(topic=topic)
-
-        completed = questions.filter(solved=True).count()
-
-        if goal.target > 0:
-            progress = (completed / goal.target) * 100
-        else:
-            progress = 0
-
-        progress = min(progress, 100)
-
-        topic_goal_data.append(
-            {
-                "goal": goal,
-                "completed": completed,
-                "target": goal.target,
-                "progress": progress,
-            }
-        )
-
-    total_questions = questions.count()
-    solved_questions = questions.filter(solved=True).count()
-
-    if total_questions > 0:
-        progress = (solved_questions / total_questions) * 100
-    else:
-        progress = 0
-
-    return render(
-        request,
-        "accounts/topic_detail.html",
-        {
-            "topic": topic,
-            "questions": questions,
-            "total_questions": total_questions,
-            "solved_questions": solved_questions,
-            "progress": progress,
-            "topic_goals": topic_goals,
-            "topic_goal_data": topic_goal_data,
-        },
-    )
+    return render(request, "accounts/topic_detail.html", context)
 
 
 @login_required
@@ -300,13 +314,274 @@ def add_question(request, topic_id):
 
     if request.method == "POST":
 
-        title = request.POST.get("title")
-        link = request.POST.get("link")
+        title = (request.POST.get("title") or "").strip()
+        raw_link = request.POST.get("link") or ""
+        raw_difficulty = request.POST.get("difficulty")
 
-        if title:
-            Question.objects.create(topic=topic, title=title, link=link)
+        if not title:
+            messages.error(request, "Question title cannot be empty.")
+            return redirect("topic_detail", topic_id=topic.id)
+
+        if len(title) > 200:
+            messages.error(request, "Question title cannot exceed 200 characters.")
+            return redirect("topic_detail", topic_id=topic.id)
+
+        link, link_error = validate_question_url(raw_link)
+        if link_error:
+            messages.error(request, link_error)
+            return redirect("topic_detail", topic_id=topic.id)
+
+        difficulty = normalize_difficulty(raw_difficulty)
+        if difficulty is None:
+            messages.error(request, "Difficulty must be Easy, Medium, or Hard.")
+            return redirect("topic_detail", topic_id=topic.id)
+
+        Question.objects.create(
+            topic=topic, title=title, link=link, difficulty=difficulty
+        )
+        messages.success(request, f"Added '{title}'.")
 
     return redirect("topic_detail", topic_id=topic.id)
+
+
+@login_required
+def edit_question(request, question_id):
+
+    question = get_object_or_404(
+        Question, id=question_id, topic__subject__user=request.user
+    )
+
+    if request.method == "POST":
+        title = (request.POST.get("title") or "").strip()
+        raw_link = request.POST.get("link") or ""
+        raw_difficulty = request.POST.get("difficulty")
+        new_solved = request.POST.get("solved") in ("on", "true", "True", "1")
+        new_needs_revision = request.POST.get("needs_revision") in (
+            "on",
+            "true",
+            "True",
+            "1",
+        )
+
+        error = None
+        link = raw_link.strip()
+        difficulty = normalize_difficulty(raw_difficulty)
+
+        if not title:
+            error = "Question title cannot be empty."
+        elif len(title) > 200:
+            error = "Question title cannot exceed 200 characters."
+        else:
+            validated_link, link_error = validate_question_url(raw_link)
+            if link_error:
+                error = link_error
+            elif difficulty is None:
+                error = "Difficulty must be Easy, Medium, or Hard."
+            else:
+                link = validated_link
+
+        if error:
+            return render(
+                request,
+                "accounts/edit_question.html",
+                {
+                    "question": question,
+                    "difficulty_choices": Question.DIFFICULTY_CHOICES,
+                    "error": error,
+                    "form_title": title,
+                    "form_link": link,
+                    "form_difficulty": raw_difficulty or question.difficulty,
+                    "form_solved": new_solved,
+                    "form_needs_revision": new_needs_revision,
+                },
+            )
+
+        if new_solved and not question.solved:
+            question.solved_at = timezone.now()
+        elif not new_solved:
+            question.solved_at = None
+
+        if question.needs_revision and not new_needs_revision:
+            question.last_revised_at = timezone.now()
+
+        question.title = title
+        question.link = link
+        question.difficulty = difficulty
+        question.solved = new_solved
+        question.needs_revision = new_needs_revision
+        question.save()
+
+        messages.success(request, f"Updated '{question.title}'.")
+        fallback_url = redirect("topic_detail", topic_id=question.topic.id).url
+        target_url = _safe_redirect_url(
+            request, request.POST.get("next"), fallback_url
+        )
+        return redirect(target_url)
+
+    return render(
+        request,
+        "accounts/edit_question.html",
+        {
+            "question": question,
+            "difficulty_choices": Question.DIFFICULTY_CHOICES,
+            "form_title": question.title,
+            "form_link": question.link,
+            "form_difficulty": question.difficulty,
+            "form_solved": question.solved,
+            "form_needs_revision": question.needs_revision,
+        },
+    )
+
+
+@login_required
+@require_POST
+def delete_question(request, question_id):
+
+    question = get_object_or_404(
+        Question, id=question_id, topic__subject__user=request.user
+    )
+    topic_id = question.topic.id
+    q_title = question.title
+    question.delete()
+    messages.success(request, f"Deleted '{q_title}'.")
+
+    fallback_url = redirect("topic_detail", topic_id=topic_id).url
+    target_url = _safe_redirect_url(
+        request, request.POST.get("next"), fallback_url
+    )
+    return redirect(target_url)
+
+
+@login_required
+@require_POST
+def bulk_import_questions(request, topic_id):
+
+    topic = get_object_or_404(Topic, id=topic_id, subject__user=request.user)
+    raw_text = request.POST.get("questions_text") or ""
+
+    to_create = []
+    skipped_count = 0
+
+    for raw_line in raw_text.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+
+        parts = [part.strip() for part in line.split("|")]
+        if len(parts) > 3:
+            skipped_count += 1
+            continue
+
+        title = parts[0]
+        if not title or len(title) > 200:
+            skipped_count += 1
+            continue
+
+        raw_link = parts[1] if len(parts) >= 2 else ""
+        link, link_error = validate_question_url(raw_link)
+        if link_error:
+            skipped_count += 1
+            continue
+
+        raw_diff = parts[2] if len(parts) >= 3 else ""
+        difficulty = normalize_difficulty(raw_diff)
+        if difficulty is None:
+            skipped_count += 1
+            continue
+
+        to_create.append(
+            Question(
+                topic=topic,
+                title=title,
+                link=link,
+                difficulty=difficulty,
+            )
+        )
+
+    if to_create:
+        with transaction.atomic():
+            Question.objects.bulk_create(to_create)
+
+    imported_count = len(to_create)
+    if imported_count > 0:
+        msg = f"Imported {imported_count} question(s)."
+        if skipped_count:
+            msg += f" Skipped {skipped_count} invalid line(s)."
+        messages.success(request, msg)
+    elif skipped_count > 0:
+        messages.error(
+            request, f"No questions imported. Skipped {skipped_count} invalid line(s)."
+        )
+    else:
+        messages.info(request, "No lines provided for import.")
+
+    return redirect("topic_detail", topic_id=topic.id)
+
+
+@login_required
+@require_POST
+def import_starter_pack(request):
+    result = import_starter_pack_for_user(request.user)
+    q_count = result["questions_created"]
+    if q_count > 0:
+        messages.success(
+            request,
+            f"Imported starter pack: {result['subjects_created']} subject(s), "
+            f"{result['topics_created']} topic(s), {q_count} question(s).",
+        )
+    else:
+        messages.info(request, "Starter pack items are already in your tracker.")
+    return redirect("dashboard")
+
+
+@login_required
+def export_csv(request):
+
+    if request.method != "GET":
+        return HttpResponseNotAllowed(["GET"])
+
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = (
+        'attachment; filename="placement_tracker_export.csv"'
+    )
+
+    writer = csv.writer(response)
+    writer.writerow(
+        [
+            "Subject",
+            "Topic",
+            "Question Title",
+            "Difficulty",
+            "Link",
+            "Solved",
+            "Needs Revision",
+            "Solved At",
+            "Last Revised At",
+        ]
+    )
+
+    questions = (
+        Question.objects.filter(topic__subject__user=request.user)
+        .select_related("topic", "topic__subject")
+        .order_by("topic__subject__name", "topic__name", "id")
+    )
+
+    for q in questions:
+        writer.writerow(
+            [
+                sanitize_csv_cell(q.topic.subject.name),
+                sanitize_csv_cell(q.topic.name),
+                sanitize_csv_cell(q.title),
+                sanitize_csv_cell(q.difficulty),
+                sanitize_csv_cell(q.link),
+                "Yes" if q.solved else "No",
+                "Yes" if q.needs_revision else "No",
+                q.solved_at.isoformat() if q.solved_at else "",
+                q.last_revised_at.isoformat() if q.last_revised_at else "",
+            ]
+        )
+
+    return response
 
 
 @login_required
@@ -318,7 +593,13 @@ def toggle_question_solved(request, question_id):
 
     if request.method == "POST":
         question.solved = not question.solved
+        question.solved_at = timezone.now() if question.solved else None
         question.save()
+
+        if _is_ajax_request(request):
+            return JsonResponse(get_question_toggle_payload(question, request.user))
+    elif _is_ajax_request(request):
+        return JsonResponse({"error": "Only POST requests are allowed."}, status=405)
 
     return redirect("topic_detail", topic_id=question.topic.id)
 
@@ -332,19 +613,45 @@ def toggle_question_revision(request, question_id):
 
     if request.method == "POST":
         question.needs_revision = not question.needs_revision
+        if not question.needs_revision:
+            question.last_revised_at = timezone.now()
         question.save()
+
+        if _is_ajax_request(request):
+            return JsonResponse(get_question_toggle_payload(question, request.user))
+    elif _is_ajax_request(request):
+        return JsonResponse({"error": "Only POST requests are allowed."}, status=405)
 
     return_url = request.POST.get("next") or request.META.get("HTTP_REFERER")
     fallback_url = redirect("topic_detail", topic_id=question.topic.id).url
 
-    if return_url and url_has_allowed_host_and_scheme(
-        url=return_url,
-        allowed_hosts={request.get_host()},
-        require_https=request.is_secure(),
-    ):
-        return redirect(return_url)
+    return redirect(_safe_redirect_url(request, return_url, fallback_url))
 
-    return redirect(fallback_url)
+
+@login_required
+def mark_question_revised(request, question_id):
+
+    question = get_object_or_404(
+        Question, id=question_id, topic__subject__user=request.user
+    )
+
+    if request.method != "POST":
+        if _is_ajax_request(request):
+            return JsonResponse(
+                {"error": "Only POST requests are allowed."}, status=405
+            )
+        return HttpResponseNotAllowed(["POST"])
+
+    question.last_revised_at = timezone.now()
+    question.save()
+
+    if _is_ajax_request(request):
+        return JsonResponse(get_question_toggle_payload(question, request.user))
+
+    messages.success(request, f"Marked '{question.title}' as revised.")
+    return_url = request.POST.get("next") or request.META.get("HTTP_REFERER")
+    fallback_url = redirect("revision").url
+    return redirect(_safe_redirect_url(request, return_url, fallback_url))
 
 
 @login_required
@@ -354,8 +661,8 @@ def add_note(request, subject_id):
 
     if request.method == "POST":
 
-        title = request.POST.get("title")
-        content = request.POST.get("content")
+        title = (request.POST.get("title") or "").strip()
+        content = (request.POST.get("content") or "").strip()
         topic_id = request.POST.get("topic")
 
         topic = None
@@ -363,7 +670,11 @@ def add_note(request, subject_id):
         if topic_id:
             topic = get_object_or_404(Topic, id=topic_id, subject=subject)
 
-        if title and content:
+        if not title or not content:
+            messages.error(request, "Note title and content cannot be empty.")
+        elif len(title) > 200:
+            messages.error(request, "Note title cannot exceed 200 characters.")
+        else:
             Note.objects.create(
                 user=request.user,
                 subject=subject,
@@ -371,6 +682,7 @@ def add_note(request, subject_id):
                 title=title,
                 content=content,
             )
+            messages.success(request, f"Added note '{title}'.")
 
     return redirect("subject_detail", subject_id=subject.id)
 
@@ -381,7 +693,9 @@ def delete_note(request, note_id):
     note = get_object_or_404(Note, id=note_id, user=request.user)
 
     if request.method == "POST":
+        note_title = note.title
         note.delete()
+        messages.success(request, f"Deleted note '{note_title}'.")
 
     return redirect("subject_detail", subject_id=note.subject.id)
 
@@ -390,11 +704,12 @@ def delete_note(request, note_id):
 def edit_note(request, note_id):
 
     note = get_object_or_404(Note, id=note_id, user=request.user)
+    topics = Topic.objects.filter(subject=note.subject)
 
     if request.method == "POST":
 
-        title = request.POST.get("title")
-        content = request.POST.get("content")
+        title = (request.POST.get("title") or "").strip()
+        content = (request.POST.get("content") or "").strip()
         topic_id = request.POST.get("topic")
 
         topic = None
@@ -402,28 +717,45 @@ def edit_note(request, note_id):
         if topic_id:
             topic = get_object_or_404(Topic, id=topic_id, subject=note.subject)
 
-        if title and content:
-            note.title = title
-            note.content = content
-            note.topic = topic
-            note.save()
+        if not title or not content:
+            return render(
+                request,
+                "accounts/edit_note.html",
+                {
+                    "note": note,
+                    "topics": topics,
+                    "error": "Note title and content cannot be empty.",
+                },
+            )
+        if len(title) > 200:
+            return render(
+                request,
+                "accounts/edit_note.html",
+                {
+                    "note": note,
+                    "topics": topics,
+                    "error": "Note title cannot exceed 200 characters.",
+                },
+            )
+
+        note.title = title
+        note.content = content
+        note.topic = topic
+        note.save()
+        messages.success(request, f"Updated note '{note.title}'.")
 
         return redirect("subject_detail", subject_id=note.subject.id)
 
     return render(
         request,
         "accounts/edit_note.html",
-        {"note": note, "topics": Topic.objects.filter(subject=note.subject)},
+        {"note": note, "topics": topics},
     )
 
 
 @login_required
 def revision(request):
-
-    questions = Question.objects.filter(
-        topic__subject__user=request.user, needs_revision=True
-    ).select_related("topic", "topic__subject")
-
+    questions = get_smart_revision_queryset(request.user)
     return render(request, "accounts/revision.html", {"questions": questions})
 
 
@@ -434,8 +766,8 @@ def add_goal(request):
 
     if request.method == "POST":
 
-        title = request.POST.get("title")
-        target = request.POST.get("target")
+        title = (request.POST.get("title") or "").strip()
+        raw_target = (request.POST.get("target") or "").strip()
         subject_id = request.POST.get("subject")
         topic_id = request.POST.get("topic")
 
@@ -447,15 +779,40 @@ def add_goal(request):
             if topic_id:
                 topic = get_object_or_404(Topic, id=topic_id, subject=subject)
 
-        if title and target:
+        error = None
+        target_value = None
+        if not title:
+            error = "Goal title cannot be empty."
+        elif len(title) > 200:
+            error = "Goal title cannot exceed 200 characters."
+        else:
+            try:
+                target_value = int(raw_target)
+            except (TypeError, ValueError):
+                target_value = None
+            if target_value is None or target_value <= 0:
+                error = "Target must be a positive whole number greater than 0."
 
-            Goal.objects.create(
-                user=request.user,
-                title=title,
-                target=int(target),
-                subject=subject,
-                topic=topic,
+        if error:
+            return render(
+                request,
+                "accounts/add_goal.html",
+                {
+                    "subjects": subjects,
+                    "error": error,
+                    "form_title": title,
+                    "form_target": raw_target,
+                },
             )
+
+        Goal.objects.create(
+            user=request.user,
+            title=title,
+            target=target_value,
+            subject=subject,
+            topic=topic,
+        )
+        messages.success(request, f"Created goal '{title}'.")
 
         return redirect("goals")
 
@@ -464,45 +821,7 @@ def add_goal(request):
 
 @login_required
 def goals(request):
-
-    goals = Goal.objects.filter(user=request.user).select_related("subject", "topic")
-
-    goal_data = []
-
-    for goal in goals:
-
-        if goal.topic:
-
-            questions = Question.objects.filter(topic=goal.topic)
-
-        elif goal.subject:
-
-            questions = Question.objects.filter(topic__subject=goal.subject)
-
-        else:
-
-            questions = Question.objects.filter(topic__subject__user=request.user)
-
-        completed = questions.filter(solved=True).count()
-
-        completed = questions.filter(solved=True).count()
-
-        if goal.target > 0:
-            progress = (completed / goal.target) * 100
-        else:
-            progress = 0
-
-        progress = min(progress, 100)
-
-        goal_data.append(
-            {
-                "goal": goal,
-                "completed": completed,
-                "target": goal.target,
-                "progress": progress,
-            }
-        )
-
+    goal_data = get_user_goals_data(request.user)
     return render(request, "accounts/goals.html", {"goal_data": goal_data})
 
 
@@ -524,7 +843,9 @@ def delete_goal(request, goal_id):
     goal = get_object_or_404(Goal, id=goal_id, user=request.user)
 
     if request.method == "POST":
+        goal_title = goal.title
         goal.delete()
+        messages.success(request, f"Deleted goal '{goal_title}'.")
 
     return redirect("goals")
 
@@ -544,8 +865,8 @@ def edit_goal(request, goal_id):
 
     if request.method == "POST":
 
-        title = request.POST.get("title")
-        target = request.POST.get("target")
+        title = (request.POST.get("title") or "").strip()
+        raw_target = (request.POST.get("target") or "").strip()
         subject_id = request.POST.get("subject")
         topic_id = request.POST.get("topic")
 
@@ -557,14 +878,46 @@ def edit_goal(request, goal_id):
             if topic_id:
                 topic = get_object_or_404(Topic, id=topic_id, subject=subject)
 
-        if title and target:
+        error = None
+        target_value = None
+        if not title:
+            error = "Goal title cannot be empty."
+        elif len(title) > 200:
+            error = "Goal title cannot exceed 200 characters."
+        else:
+            try:
+                target_value = int(raw_target)
+            except (TypeError, ValueError):
+                target_value = None
+            if target_value is None or target_value <= 0:
+                error = "Target must be a positive whole number greater than 0."
 
-            goal.title = title
-            goal.target = int(target)
-            goal.subject = subject
-            goal.topic = topic
+        if error:
+            display_topics = (
+                Topic.objects.filter(subject=subject)
+                if subject
+                else Topic.objects.none()
+            )
+            return render(
+                request,
+                "accounts/edit_goal.html",
+                {
+                    "goal": goal,
+                    "subjects": subjects,
+                    "topics": display_topics,
+                    "error": error,
+                    "form_title": title,
+                    "form_target": raw_target,
+                },
+            )
 
-            goal.save()
+        goal.title = title
+        goal.target = target_value
+        goal.subject = subject
+        goal.topic = topic
+
+        goal.save()
+        messages.success(request, f"Updated goal '{goal.title}'.")
 
         return redirect("goals")
 
@@ -598,6 +951,11 @@ def ai_chat(request):
             return JsonResponse({"error": "Message cannot be empty."}, status=400)
 
         message = message.strip()
+        if len(message) > 1000:
+            return JsonResponse(
+                {"error": "Message cannot exceed 1000 characters."}, status=400
+            )
+
         page = data.get("page", "general")
         if not isinstance(page, str):
             page = "general"
@@ -616,7 +974,9 @@ def ai_chat(request):
                 role = item.get("role")
                 content = item.get("content")
                 if role in ("user", "assistant") and isinstance(content, str):
-                    conversation.append({"role": role, "content": content})
+                    conversation.append(
+                        {"role": role, "content": content.strip()[:1000]}
+                    )
 
         context = build_user_context(request.user)
 
@@ -681,9 +1041,20 @@ RULES:
 Topic: <topic name>
 Title: <question title>
 Link: <question link or leave blank>
+Difficulty: <Easy, Medium, or Hard>
 [/ACTION]
 
-- Never invent a topic name. Use a topic that appears in the student's tracker data.
+- If the user explicitly asks you to mark an existing question for revision, mark it as revised, or remove it from revision, prepare a mark-revision action.
+- Only prepare an action when the user clearly requests the database change.
+- For a mark-revision action, use this exact format at the END of your response:
+
+[ACTION:mark_revision]
+Question: <exact question title>
+Topic: <topic name or leave blank>
+NeedsRevision: <true or false>
+[/ACTION]
+
+- Never invent a topic name or question title. Use values that appear in the student's tracker data.
 - Never invent a link. If the user did not provide one, leave Link blank.
 """
 
@@ -722,6 +1093,7 @@ def ai_add_question(request):
         raw_title = data.get("title")
         raw_link = data.get("link", "")
         raw_subject = data.get("subject")
+        raw_difficulty = data.get("difficulty")
 
         topic_id = None
         if raw_topic_id is not None:
@@ -744,9 +1116,11 @@ def ai_add_question(request):
         if raw_subject is not None and not isinstance(raw_subject, str):
             return JsonResponse({"error": "Subject name must be a string."}, status=400)
 
+        if raw_difficulty is not None and not isinstance(raw_difficulty, str):
+            return JsonResponse({"error": "Difficulty must be a string."}, status=400)
+
         topic_name = (raw_topic or "").strip()
         title = raw_title.strip()
-        link = (raw_link or "").strip()
         subject_name = (raw_subject or "").strip()
 
         if not title:
@@ -767,14 +1141,15 @@ def ai_add_question(request):
                 {"error": "Topic name cannot exceed 100 characters."}, status=400
             )
 
-        if link:
-            validator = URLValidator(schemes=["http", "https"])
-            try:
-                validator(link)
-            except ValidationError:
-                return JsonResponse(
-                    {"error": "Invalid URL provided for question link."}, status=400
-                )
+        link, link_error = validate_question_url(raw_link or "")
+        if link_error:
+            return JsonResponse({"error": link_error}, status=400)
+
+        difficulty = normalize_difficulty(raw_difficulty)
+        if difficulty is None:
+            return JsonResponse(
+                {"error": "Difficulty must be Easy, Medium, or Hard."}, status=400
+            )
 
         topic = None
         if topic_id:
@@ -821,7 +1196,9 @@ def ai_add_question(request):
             else:
                 topic = matching_topics.first()
 
-        question = Question.objects.create(topic=topic, title=title, link=link)
+        question = Question.objects.create(
+            topic=topic, title=title, link=link, difficulty=difficulty
+        )
 
         return JsonResponse(
             {
@@ -830,6 +1207,7 @@ def ai_add_question(request):
                 "question_id": question.id,
                 "topic_id": topic.id,
                 "topic_name": topic.name,
+                "difficulty": question.difficulty,
             }
         )
 
@@ -837,5 +1215,184 @@ def ai_add_question(request):
         logger.exception("Unexpected error in ai_add_question")
         return JsonResponse(
             {"error": "An unexpected error occurred while adding the question."},
+            status=500,
+        )
+
+
+@login_required
+def ai_mark_revision(request):
+
+    if request.method != "POST":
+        return JsonResponse({"error": "Only POST requests are allowed."}, status=405)
+
+    try:
+        try:
+            data = json.loads(request.body)
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return JsonResponse({"error": "Invalid JSON in request body."}, status=400)
+
+        if not isinstance(data, dict):
+            return JsonResponse(
+                {"error": "Invalid request payload. Expected a JSON object."},
+                status=400,
+            )
+
+        raw_question_id = data.get("question_id")
+        raw_question = data.get("question")
+        raw_topic = data.get("topic")
+        raw_subject = data.get("subject")
+        raw_needs_revision = data.get("needs_revision")
+
+        question_id = None
+        if raw_question_id is not None:
+            if not isinstance(raw_question_id, (int, str)):
+                return JsonResponse(
+                    {"error": "Invalid question ID format."}, status=400
+                )
+            try:
+                question_id = int(raw_question_id)
+            except (ValueError, TypeError):
+                return JsonResponse(
+                    {"error": "Invalid question ID format."}, status=400
+                )
+
+        if raw_question is not None and not isinstance(raw_question, str):
+            return JsonResponse(
+                {"error": "Question title must be a string."}, status=400
+            )
+
+        if raw_topic is not None and not isinstance(raw_topic, str):
+            return JsonResponse({"error": "Topic name must be a string."}, status=400)
+
+        if raw_subject is not None and not isinstance(raw_subject, str):
+            return JsonResponse({"error": "Subject name must be a string."}, status=400)
+
+        needs_revision = None
+        if raw_needs_revision is not None:
+            if isinstance(raw_needs_revision, bool):
+                needs_revision = raw_needs_revision
+            elif isinstance(raw_needs_revision, str):
+                lowered = raw_needs_revision.strip().lower()
+                if lowered == "true":
+                    needs_revision = True
+                elif lowered == "false":
+                    needs_revision = False
+                else:
+                    return JsonResponse(
+                        {"error": "needs_revision must be a boolean."}, status=400
+                    )
+            else:
+                return JsonResponse(
+                    {"error": "needs_revision must be a boolean."}, status=400
+                )
+
+        question_title = (raw_question or "").strip()
+        topic_name = (raw_topic or "").strip()
+        subject_name = (raw_subject or "").strip()
+
+        if not question_id and not question_title:
+            return JsonResponse(
+                {"error": "Question title or question ID is required."}, status=400
+            )
+
+        if question_title and len(question_title) > 200:
+            return JsonResponse(
+                {"error": "Question title cannot exceed 200 characters."}, status=400
+            )
+
+        if topic_name and len(topic_name) > 100:
+            return JsonResponse(
+                {"error": "Topic name cannot exceed 100 characters."}, status=400
+            )
+
+        question = None
+        if question_id is not None:
+            question = (
+                Question.objects.filter(
+                    id=question_id, topic__subject__user=request.user
+                )
+                .select_related("topic", "topic__subject")
+                .first()
+            )
+            if not question:
+                return JsonResponse(
+                    {"error": "Specified question was not found in your tracker."},
+                    status=404,
+                )
+        else:
+            matches = Question.objects.filter(
+                title__iexact=question_title, topic__subject__user=request.user
+            ).select_related("topic", "topic__subject")
+
+            if topic_name:
+                matches = matches.filter(topic__name__iexact=topic_name)
+            if subject_name:
+                matches = matches.filter(topic__subject__name__iexact=subject_name)
+
+            count = matches.count()
+            if count == 0:
+                return JsonResponse(
+                    {
+                        "error": f"Question '{question_title}' was not found in your tracker."
+                    },
+                    status=404,
+                )
+            elif count > 1:
+                matching_topics = list(
+                    matches.values_list(
+                        "topic__name", "topic__subject__name"
+                    ).distinct()
+                )
+                topics_str = ", ".join(
+                    f"'{t}' ({s})" for t, s in matching_topics
+                )
+                return JsonResponse(
+                    {
+                        "error": (
+                            f"Multiple questions named '{question_title}' found across topics: {topics_str}. "
+                            "Please specify the topic."
+                        )
+                    },
+                    status=400,
+                )
+            else:
+                question = matches.first()
+
+        previous_state = question.needs_revision
+        if needs_revision is None:
+            needs_revision = not previous_state
+
+        question.needs_revision = needs_revision
+        if not needs_revision or previous_state:
+            question.last_revised_at = timezone.now()
+        question.save()
+
+        if question.needs_revision:
+            message = f"Marked '{question.title}' ({question.topic.name}) for revision."
+        else:
+            message = (
+                f"Removed '{question.title}' ({question.topic.name}) from revision."
+            )
+
+        return JsonResponse(
+            {
+                "success": True,
+                "message": message,
+                "question_id": question.id,
+                "question_title": question.title,
+                "topic_name": question.topic.name,
+                "needs_revision": question.needs_revision,
+                "last_revised_at": (
+                    question.last_revised_at.isoformat()
+                    if question.last_revised_at
+                    else None
+                ),
+            }
+        )
+
+    except Exception:
+        logger.exception("Unexpected error in ai_mark_revision")
+        return JsonResponse(
+            {"error": "An unexpected error occurred while updating revision status."},
             status=500,
         )

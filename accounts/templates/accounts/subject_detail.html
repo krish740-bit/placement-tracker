@@ -18,6 +18,22 @@
 
     <h1>{{ subject.name }}</h1>
 
+    {% if messages %}
+    <ul class="messages">
+        {% for message in messages %}
+        <li>{{ message }}</li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+
+    <div>
+        <a href="{% url 'edit_subject' subject.id %}">Edit Subject</a>
+        <form method="POST" action="{% url 'delete_subject' subject.id %}" style="display: inline;">
+            {% csrf_token %}
+            <button type="submit">Delete Subject</button>
+        </form>
+    </div>
+
     <h2>Statistics</h2>
 
     <p>
@@ -92,7 +108,7 @@
 
         {% csrf_token %}
 
-        <input type="text" name="name" placeholder="Enter topic name" required>
+        <input type="text" name="name" placeholder="Enter topic name" maxlength="100" required>
 
         <button type="submit">
             Add Topic
@@ -124,6 +140,13 @@
                 Progress:
                 {{ item.progress|floatformat:0 }}%
             </p>
+
+            <a href="{% url 'edit_topic' item.topic.id %}">Edit</a>
+
+            <form method="POST" action="{% url 'delete_topic' item.topic.id %}" style="display: inline;">
+                {% csrf_token %}
+                <button type="submit">Delete</button>
+            </form>
 
         </li>
 
@@ -194,7 +217,7 @@
 
         {% csrf_token %}
 
-        <input type="text" name="title" placeholder="Note title" required>
+        <input type="text" name="title" placeholder="Note title" maxlength="200" required>
 
         <textarea name="content" placeholder="Write your note..." rows="6" required></textarea>
 
@@ -292,7 +315,7 @@
     <a href="{% url 'dashboard' %}">
         Back to Dashboard
     </a>
-    
+
     {% include "accounts/ai_bar.html" %}
 
 </body>
