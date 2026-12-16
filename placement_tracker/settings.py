@@ -22,6 +22,29 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
 
+def _parse_csv_env(var_name):
+    return [
+        item.strip()
+        for item in os.getenv(var_name, "").split(",")
+        if item.strip()
+    ]
+
+
+def _get_network_config():
+    allowed_hosts = _parse_csv_env("ALLOWED_HOSTS")
+    csrf_trusted_origins = _parse_csv_env("CSRF_TRUSTED_ORIGINS")
+
+    render_hostname = os.getenv("RENDER_EXTERNAL_HOSTNAME", "").strip()
+    if render_hostname:
+        if render_hostname not in allowed_hosts:
+            allowed_hosts.append(render_hostname)
+        render_origin = f"https://{render_hostname}"
+        if render_origin not in csrf_trusted_origins:
+            csrf_trusted_origins.append(render_origin)
+
+    return allowed_hosts, csrf_trusted_origins
+
+
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
 
@@ -34,11 +57,7 @@ SECRET_KEY = (
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = os.getenv("DEBUG", "True").strip().lower() in ("1", "true", "yes", "on")
 
-ALLOWED_HOSTS = [
-    host.strip()
-    for host in os.getenv("ALLOWED_HOSTS", "").split(",")
-    if host.strip()
-]
+ALLOWED_HOSTS, CSRF_TRUSTED_ORIGINS = _get_network_config()
 
 
 # Application definition
@@ -100,7 +119,12 @@ _database_url = os.getenv("DATABASE_URL", "").strip()
 if _database_url and importlib.util.find_spec("dj_database_url") is not None:
     import dj_database_url
 
-    DATABASES["default"] = dj_database_url.parse(_database_url, conn_max_age=600)
+    DATABASES["default"] = dj_database_url.parse(
+        _database_url,
+        conn_max_age=600,
+        conn_health_checks=True,
+        ssl_require=True,
+    )
 
 
 # Password validation
@@ -139,5 +163,27 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+
+if not DEBUG and importlib.util.find_spec("whitenoise") is not None:
+    STORAGES = {
+        "default": {
+            "BACKEND": "django.core.files.storage.FileSystemStorage",
+        },
+        "staticfiles": {
+            "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
+        },
+    }
+
+# Production HTTPS and proxy settings
+if not DEBUG:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_SSL_REDIRECT = os.getenv("SECURE_SSL_REDIRECT", "True").strip().lower() in (
+        "1",
+        "true",
+        "yes",
+        "on",
+    )
 
 LOGIN_URL = "/login/"

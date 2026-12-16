@@ -1,16 +1,24 @@
 import csv
 import io
 import json
+import os
 from datetime import timedelta
 from unittest.mock import patch
 from django.contrib.auth.models import User
 from django.contrib.messages import get_messages
+from django.core.cache import cache
 from django.core.management import call_command
 from django.template.loader import get_template
 from django.test import TestCase, Client
 from django.utils import timezone
 from accounts.models import Subject, Topic, Question, Goal, Note
-from accounts.services import DEMO_USER_EMAIL, get_dashboard_context, sanitize_csv_cell
+from accounts.services import (
+    DEMO_USER_EMAIL,
+    ensure_demo_user_seeded,
+    get_dashboard_context,
+    sanitize_csv_cell,
+)
+from placement_tracker.settings import _get_network_config
 
 
 class AIAddQuestionTests(TestCase):
@@ -1471,3 +1479,213 @@ class UITemplateSmokeTests(TestCase):
         self.assertContains(rev_resp, "js-mark-revised-form")
         self.assertContains(rev_resp, "js-toggle-revision-form")
         self.assertContains(rev_resp, f'data-question-id="{self.question.id}"')
+
+
+class RateLimitingTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.user = User.objects.create_user(
+            username="student@example.com",
+            email="student@example.com",
+            password="StrongPassword123!",
+        )
+        self.client = Client()
+        self.client.login(username="student@example.com", password="StrongPassword123!")
+
+    def tearDown(self):
+        cache.clear()
+
+    @patch("accounts.views.ask_gemini")
+    def test_ai_chat_rate_limit_normal_user(self, mock_ask):
+        mock_ask.return_value = "Helpful answer"
+        for idx in range(20):
+            resp = self.client.post(
+                "/ai/chat/",
+                data=json.dumps({"message": f"Question {idx}"}),
+                content_type="application/json",
+            )
+            self.assertEqual(resp.status_code, 200)
+
+        blocked = self.client.post(
+            "/ai/chat/",
+            data=json.dumps({"message": "Question 21"}),
+            content_type="application/json",
+        )
+        self.assertEqual(blocked.status_code, 429)
+        self.assertEqual(
+            blocked.json()["error"],
+            "Rate limit reached. Please wait a bit before sending more AI messages.",
+        )
+
+    @patch("accounts.views.ask_gemini")
+    def test_ai_chat_rate_limit_demo_user(self, mock_ask):
+        mock_ask.return_value = "Demo answer"
+        demo_client = Client()
+        demo_client.post("/login/demo/")
+
+        for idx in range(5):
+            resp = demo_client.post(
+                "/ai/chat/",
+                data=json.dumps({"message": f"Demo question {idx}"}),
+                content_type="application/json",
+            )
+            self.assertEqual(resp.status_code, 200)
+
+        blocked = demo_client.post(
+            "/ai/chat/",
+            data=json.dumps({"message": "Demo question 6"}),
+            content_type="application/json",
+        )
+        self.assertEqual(blocked.status_code, 429)
+        self.assertIn("Rate limit reached", blocked.json()["error"])
+
+    def test_login_and_register_rate_limiting_with_x_forwarded_for(self):
+        anon = Client()
+        forwarded_ip = "203.0.113.55, 10.0.0.2"
+
+        for _ in range(20):
+            resp = anon.post(
+                "/login/",
+                data={"email": "nobody@example.com", "password": "wrong"},
+                HTTP_X_FORWARDED_FOR=forwarded_ip,
+            )
+            self.assertEqual(resp.status_code, 200)
+
+        login_blocked = anon.post(
+            "/login/",
+            data={"email": "nobody@example.com", "password": "wrong"},
+            HTTP_X_FORWARDED_FOR=forwarded_ip,
+        )
+        self.assertEqual(login_blocked.status_code, 429)
+        self.assertContains(login_blocked, "Too many login attempts", status_code=429)
+
+        # Separate IP is not blocked on login
+        other_ip_resp = anon.post(
+            "/login/",
+            data={"email": "nobody@example.com", "password": "wrong"},
+            HTTP_X_FORWARDED_FOR="198.51.100.7",
+        )
+        self.assertEqual(other_ip_resp.status_code, 200)
+
+        # Register rate limit
+        for _ in range(20):
+            reg_resp = anon.post(
+                "/register/",
+                data={
+                    "name": "Test",
+                    "email": "bad-email",
+                    "password": "short",
+                    "confirm-password": "short",
+                },
+                HTTP_X_FORWARDED_FOR=forwarded_ip,
+            )
+            self.assertEqual(reg_resp.status_code, 200)
+
+        reg_blocked = anon.post(
+            "/register/",
+            data={
+                "name": "Test",
+                "email": "bad-email",
+                "password": "short",
+                "confirm-password": "short",
+            },
+            HTTP_X_FORWARDED_FOR=forwarded_ip,
+        )
+        self.assertEqual(reg_blocked.status_code, 429)
+        self.assertContains(reg_blocked, "Too many registration attempts", status_code=429)
+
+
+class DemoAccountProtectionTests(TestCase):
+    def setUp(self):
+        self.demo_user = ensure_demo_user_seeded()
+        self.client = Client()
+        self.client.post("/login/demo/")
+        self.subject = Subject.objects.filter(user=self.demo_user).first()
+        self.topic = Topic.objects.filter(subject=self.subject).first()
+        self.question = Question.objects.filter(topic=self.topic).first()
+        self.note = Note.objects.filter(user=self.demo_user).first()
+        self.goal = Goal.objects.filter(user=self.demo_user).first()
+
+    def test_demo_user_deletes_blocked_and_items_preserved(self):
+        resp_sub = self.client.post(f"/subjects/{self.subject.id}/delete/")
+        self.assertEqual(resp_sub.status_code, 302)
+        self.assertEqual(resp_sub.url, "/dashboard/")
+        self.assertTrue(Subject.objects.filter(id=self.subject.id).exists())
+        msgs = [m.message for m in get_messages(resp_sub.wsgi_request)]
+        self.assertTrue(any("Deleting items is disabled on the shared Demo account" in m for m in msgs))
+
+        resp_top = self.client.post(f"/topics/{self.topic.id}/delete/")
+        self.assertEqual(resp_top.status_code, 302)
+        self.assertEqual(resp_top.url, f"/subjects/{self.topic.subject_id}/")
+        self.assertTrue(Topic.objects.filter(id=self.topic.id).exists())
+
+        resp_q = self.client.post(f"/questions/{self.question.id}/delete/")
+        self.assertEqual(resp_q.status_code, 302)
+        self.assertEqual(resp_q.url, f"/topics/{self.question.topic_id}/")
+        self.assertTrue(Question.objects.filter(id=self.question.id).exists())
+
+        resp_note = self.client.post(f"/notes/{self.note.id}/delete/")
+        self.assertEqual(resp_note.status_code, 302)
+        self.assertEqual(resp_note.url, f"/subjects/{self.note.subject_id}/")
+        self.assertTrue(Note.objects.filter(id=self.note.id).exists())
+
+        resp_goal = self.client.post(f"/goals/delete/{self.goal.id}/")
+        self.assertEqual(resp_goal.status_code, 302)
+        self.assertEqual(resp_goal.url, "/goals/")
+        self.assertTrue(Goal.objects.filter(id=self.goal.id).exists())
+
+    def test_demo_user_can_still_add_and_toggle_items(self):
+        before_solved = self.question.solved
+        resp_toggle = self.client.post(f"/questions/{self.question.id}/toggle-solved/")
+        self.assertEqual(resp_toggle.status_code, 302)
+        self.question.refresh_from_db()
+        self.assertEqual(self.question.solved, not before_solved)
+
+        resp_add = self.client.post(
+            "/dashboard/add-subject/", data={"name": "System Design Practice"}
+        )
+        self.assertEqual(resp_add.status_code, 302)
+        self.assertTrue(
+            Subject.objects.filter(user=self.demo_user, name="System Design Practice").exists()
+        )
+
+
+class ProductionSettingsParsingTests(TestCase):
+    def test_render_external_hostname_and_csrf_origins_merged(self):
+        with patch.dict(
+            os.environ,
+            {
+                "ALLOWED_HOSTS": "custom.example.com, localhost",
+                "CSRF_TRUSTED_ORIGINS": "https://custom.example.com",
+                "RENDER_EXTERNAL_HOSTNAME": "placement-tracker-demo.onrender.com",
+            },
+            clear=False,
+        ):
+            allowed_hosts, csrf_origins = _get_network_config()
+
+        self.assertEqual(
+            allowed_hosts,
+            ["custom.example.com", "localhost", "placement-tracker-demo.onrender.com"],
+        )
+        self.assertEqual(
+            csrf_origins,
+            [
+                "https://custom.example.com",
+                "https://placement-tracker-demo.onrender.com",
+            ],
+        )
+
+    def test_render_hostname_deduplicated_if_already_present(self):
+        with patch.dict(
+            os.environ,
+            {
+                "ALLOWED_HOSTS": "app.onrender.com",
+                "CSRF_TRUSTED_ORIGINS": "https://app.onrender.com",
+                "RENDER_EXTERNAL_HOSTNAME": "app.onrender.com",
+            },
+            clear=False,
+        ):
+            allowed_hosts, csrf_origins = _get_network_config()
+
+        self.assertEqual(allowed_hosts, ["app.onrender.com"])
+        self.assertEqual(csrf_origins, ["https://app.onrender.com"])

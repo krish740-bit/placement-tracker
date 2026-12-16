@@ -1,8 +1,10 @@
 from collections import defaultdict
 from datetime import timedelta
+import ipaddress
 import json
 
 from django.contrib.auth.models import User
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.validators import URLValidator
 from django.db import transaction
@@ -68,6 +70,49 @@ def sanitize_csv_cell(value):
     ):
         return "'" + text
     return text
+
+
+def is_demo_user(user):
+    """Return True if the user is the shared demo account."""
+    return bool(
+        user
+        and user.is_authenticated
+        and (
+            user.username == DEMO_USER_EMAIL
+            or (user.email or "").strip().lower() == DEMO_USER_EMAIL
+        )
+    )
+
+
+def get_client_ip(request):
+    """Extract client IP safely from X-Forwarded-For or REMOTE_ADDR."""
+    x_forwarded_for = request.META.get("HTTP_X_FORWARDED_FOR", "")
+    if x_forwarded_for:
+        candidate = x_forwarded_for.split(",")[0].strip()
+        if candidate:
+            try:
+                ipaddress.ip_address(candidate)
+                return candidate
+            except ValueError:
+                pass
+    remote_addr = (request.META.get("REMOTE_ADDR") or "").strip()
+    if remote_addr:
+        return remote_addr
+    return "unknown"
+
+
+def is_rate_limited(cache_key, limit, window_seconds):
+    """Increment a fixed-window counter in Django's cache; return True if limit exceeded."""
+    if limit <= 0:
+        return True
+    if cache.add(cache_key, 1, timeout=window_seconds):
+        return False
+    try:
+        current = cache.incr(cache_key)
+    except ValueError:
+        cache.set(cache_key, 1, timeout=window_seconds)
+        return False
+    return current > limit
 
 
 def get_user_goals_data(user):

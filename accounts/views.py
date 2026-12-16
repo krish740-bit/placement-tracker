@@ -20,6 +20,7 @@ from .ai_service import ask_gemini
 from .models import Goal, Note, Question, Subject, Topic
 from .services import (
     ensure_demo_user_seeded,
+    get_client_ip,
     get_dashboard_context,
     get_question_toggle_payload,
     get_smart_revision_queryset,
@@ -27,12 +28,24 @@ from .services import (
     get_topic_detail_context,
     get_user_goals_data,
     import_starter_pack_for_user,
+    is_demo_user,
+    is_rate_limited,
     normalize_difficulty,
     sanitize_csv_cell,
     validate_question_url,
 )
 
 logger = logging.getLogger(__name__)
+
+DEMO_DELETE_MESSAGE = (
+    "Deleting items is disabled on the shared Demo account. "
+    "Create a free account to manage your own tracker."
+)
+AUTH_RATE_LIMIT = 20
+AUTH_RATE_WINDOW = 15 * 60
+AI_RATE_LIMIT_USER = 20
+AI_RATE_LIMIT_DEMO = 5
+AI_RATE_WINDOW = 60 * 60
 
 
 def _is_ajax_request(request):
@@ -62,6 +75,13 @@ def register(request):
         confirm_password = request.POST.get("confirm-password") or ""
 
         context = {"name": name, "email": email}
+
+        client_ip = get_client_ip(request)
+        if is_rate_limited(f"rl:register:{client_ip}", AUTH_RATE_LIMIT, AUTH_RATE_WINDOW):
+            context["error"] = (
+                "Too many registration attempts. Please wait a few minutes and try again."
+            )
+            return render(request, "accounts/register.html", context, status=429)
 
         if not name:
             context["error"] = "Name is required."
@@ -114,6 +134,18 @@ def login(request):
         raw_email = (request.POST.get("email") or "").strip()
         email_lower = raw_email.lower()
         password = request.POST.get("password") or ""
+
+        client_ip = get_client_ip(request)
+        if is_rate_limited(f"rl:login:{client_ip}", AUTH_RATE_LIMIT, AUTH_RATE_WINDOW):
+            return render(
+                request,
+                "accounts/login.html",
+                {
+                    "error": "Too many login attempts. Please wait a few minutes and try again.",
+                    "email": raw_email,
+                },
+                status=429,
+            )
 
         user = authenticate(request, username=email_lower, password=password)
         if user is None and raw_email and raw_email != email_lower:
@@ -215,6 +247,10 @@ def edit_subject(request, subject_id):
 def delete_subject(request, subject_id):
 
     subject = get_object_or_404(Subject, id=subject_id, user=request.user)
+    if is_demo_user(request.user):
+        messages.warning(request, DEMO_DELETE_MESSAGE)
+        return redirect("dashboard")
+
     subject_name = subject.name
     subject.delete()
     messages.success(request, f"Deleted subject '{subject_name}'.")
@@ -287,6 +323,10 @@ def delete_topic(request, topic_id):
 
     topic = get_object_or_404(Topic, id=topic_id, subject__user=request.user)
     subject_id = topic.subject.id
+    if is_demo_user(request.user):
+        messages.warning(request, DEMO_DELETE_MESSAGE)
+        return redirect("subject_detail", subject_id=subject_id)
+
     topic_name = topic.name
     topic.delete()
     messages.success(request, f"Deleted topic '{topic_name}'.")
@@ -441,14 +481,18 @@ def delete_question(request, question_id):
         Question, id=question_id, topic__subject__user=request.user
     )
     topic_id = question.topic.id
-    q_title = question.title
-    question.delete()
-    messages.success(request, f"Deleted '{q_title}'.")
-
     fallback_url = redirect("topic_detail", topic_id=topic_id).url
     target_url = _safe_redirect_url(
         request, request.POST.get("next"), fallback_url
     )
+    if is_demo_user(request.user):
+        messages.warning(request, DEMO_DELETE_MESSAGE)
+        return redirect(target_url)
+
+    q_title = question.title
+    question.delete()
+    messages.success(request, f"Deleted '{q_title}'.")
+
     return redirect(target_url)
 
 
@@ -693,6 +737,9 @@ def delete_note(request, note_id):
     note = get_object_or_404(Note, id=note_id, user=request.user)
 
     if request.method == "POST":
+        if is_demo_user(request.user):
+            messages.warning(request, DEMO_DELETE_MESSAGE)
+            return redirect("subject_detail", subject_id=note.subject.id)
         note_title = note.title
         note.delete()
         messages.success(request, f"Deleted note '{note_title}'.")
@@ -843,6 +890,9 @@ def delete_goal(request, goal_id):
     goal = get_object_or_404(Goal, id=goal_id, user=request.user)
 
     if request.method == "POST":
+        if is_demo_user(request.user):
+            messages.warning(request, DEMO_DELETE_MESSAGE)
+            return redirect("goals")
         goal_title = goal.title
         goal.delete()
         messages.success(request, f"Deleted goal '{goal_title}'.")
@@ -933,6 +983,17 @@ def ai_chat(request):
 
     if request.method != "POST":
         return JsonResponse({"error": "Only POST requests are allowed."}, status=405)
+
+    ai_limit = AI_RATE_LIMIT_DEMO if is_demo_user(request.user) else AI_RATE_LIMIT_USER
+    if is_rate_limited(
+        f"rl:ai_chat:user:{request.user.id}", ai_limit, AI_RATE_WINDOW
+    ):
+        return JsonResponse(
+            {
+                "error": "Rate limit reached. Please wait a bit before sending more AI messages."
+            },
+            status=429,
+        )
 
     try:
         try:
