@@ -1,119 +1,379 @@
-<div id="ai-bar">
+<div id="ai-widget">
+    <button type="button" id="ai-launcher-btn" aria-expanded="false" aria-controls="ai-bar">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+        </svg>
+        <span>AI Study Coach</span>
+    </button>
 
-    <div id="ai-messages">
+    <section id="ai-bar" aria-label="AI Study Coach" hidden>
+        <div id="ai-header">
+            <div class="ai-header-title">
+                <span class="ai-dot" aria-hidden="true"></span>
+                <div>
+                    <strong>AI Study Coach</strong>
+                    <span class="ai-header-sub">Context-aware assistant</span>
+                </div>
+            </div>
 
-        <div class="ai-message ai-bot">
-            Hi! I'm your Placement Tracker AI. Ask me about your progress, goals, revision, DSA, or anything in your
-            tracker.
+            <div class="ai-header-actions">
+                <button type="button" id="ai-clear-btn" class="ai-icon-btn" title="Clear conversation">
+                    Clear Chat
+                </button>
+                <button type="button" id="ai-close-btn" class="ai-icon-btn ai-close-icon" aria-label="Close AI assistant">
+                    &times;
+                </button>
+            </div>
         </div>
 
-    </div>
+        <div id="ai-messages"></div>
 
-    <div id="ai-input-area">
+        <div id="ai-starter-chips" aria-label="Quick prompts">
+            <button type="button" class="ai-chip" data-prompt="What should I revise today?">
+                What should I revise today?
+            </button>
+            <button type="button" class="ai-chip" data-prompt="Show my weak topics">
+                Show my weak topics
+            </button>
+            <button type="button" class="ai-chip" data-prompt="Summarize my progress">
+                Summarize my progress
+            </button>
+        </div>
 
-        {% csrf_token %}
-
-        <input type="text" id="ai-input" maxlength="1000" placeholder="Ask your Placement Tracker AI...">
-
-        <button id="ai-send-btn" type="button">
-            Ask
-        </button>
-
-    </div>
-
+        <div id="ai-input-wrap">
+            <div id="ai-input-area">
+                {% csrf_token %}
+                <input type="text" id="ai-input" maxlength="1000" placeholder="Ask about your progress, revision, or goals...">
+                <button id="ai-send-btn" type="button">Ask</button>
+            </div>
+            <div id="ai-input-meta">
+                <span id="ai-char-counter">0 / 1000</span>
+            </div>
+        </div>
+    </section>
 </div>
 
-
 <style>
-    body {
-        padding-bottom: 250px;
+    #ai-launcher-btn {
+        position: fixed;
+        right: 22px;
+        bottom: 22px;
+        z-index: 9999;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 12px 18px;
+        border: none;
+        border-radius: 9999px;
+        background: linear-gradient(135deg, #4f46e5, #6366f1);
+        color: #ffffff;
+        font-family: inherit;
+        font-size: 0.92rem;
+        font-weight: 600;
+        cursor: pointer;
+        box-shadow: 0 10px 26px rgba(79, 70, 229, 0.35);
+        transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    #ai-launcher-btn:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 14px 30px rgba(79, 70, 229, 0.42);
+    }
+
+    #ai-launcher-btn[hidden] {
+        display: none;
     }
 
     #ai-bar {
         position: fixed;
-        bottom: 0;
-        left: 0;
-        width: 100%;
-        box-sizing: border-box;
-        background: white;
-        border-top: 1px solid #ddd;
-        padding: 10px;
+        right: 22px;
+        bottom: 22px;
+        width: 400px;
+        max-width: calc(100vw - 24px);
+        height: 520px;
+        max-height: 75vh;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 14px;
+        box-shadow: 0 18px 44px rgba(15, 23, 42, 0.18);
         z-index: 9999;
-        max-height: 45vh;
         display: flex;
         flex-direction: column;
+        overflow: hidden;
+    }
+
+    #ai-bar[hidden] {
+        display: none;
+    }
+
+    #ai-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 12px 14px;
+        background: linear-gradient(135deg, #4f46e5, #6366f1);
+        color: #ffffff;
+        flex-shrink: 0;
+    }
+
+    .ai-header-title {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .ai-header-title strong {
+        display: block;
+        font-size: 0.95rem;
+        line-height: 1.2;
+        color: #ffffff;
+    }
+
+    .ai-header-sub {
+        display: block;
+        font-size: 0.74rem;
+        color: rgba(255, 255, 255, 0.85);
+    }
+
+    .ai-dot {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background-color: #34d399;
+        box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.28);
+        flex-shrink: 0;
+    }
+
+    .ai-header-actions {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .ai-icon-btn {
+        background: rgba(255, 255, 255, 0.16);
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        color: #ffffff;
+        border-radius: 6px;
+        padding: 4px 9px;
+        font-family: inherit;
+        font-size: 0.76rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background-color 0.15s ease;
+    }
+
+    .ai-icon-btn:hover {
+        background: rgba(255, 255, 255, 0.26);
+    }
+
+    .ai-close-icon {
+        font-size: 1.05rem;
+        line-height: 1;
+        padding: 3px 8px;
     }
 
     #ai-messages {
-        max-height: 180px;
-        overflow-y: auto;
-        margin-bottom: 8px;
-        scroll-behavior: smooth;
         flex: 1 1 auto;
         min-height: 0;
+        overflow-y: auto;
+        padding: 12px 14px;
+        background: #f8fafc;
+        scroll-behavior: smooth;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
     }
 
     .ai-message {
-        padding: 8px 12px;
-        margin: 5px 0;
-        border-radius: 8px;
+        padding: 9px 12px;
+        border-radius: 10px;
+        font-size: 0.88rem;
+        line-height: 1.45;
         word-break: break-word;
+        max-width: 92%;
     }
 
     .ai-user {
-        background: #e8f0fe;
-        text-align: right;
+        align-self: flex-end;
+        background: #4f46e5;
+        color: #ffffff;
+        border-bottom-right-radius: 3px;
     }
 
     .ai-bot {
-        background: #f3f3f3;
+        align-self: flex-start;
+        background: #ffffff;
+        color: #0f172a;
+        border: 1px solid #e2e8f0;
+        border-bottom-left-radius: 3px;
+    }
+
+    .ai-typing {
+        color: #64748b;
+        font-style: italic;
+    }
+
+    #ai-starter-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        padding: 8px 14px;
+        background: #f8fafc;
+        border-top: 1px solid #e2e8f0;
+        flex-shrink: 0;
+    }
+
+    #ai-starter-chips[hidden] {
+        display: none;
+    }
+
+    .ai-chip {
+        background: #eef2ff;
+        color: #4338ca;
+        border: 1px solid #c7d2fe;
+        border-radius: 9999px;
+        padding: 5px 10px;
+        font-family: inherit;
+        font-size: 0.77rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background-color 0.15s ease;
+    }
+
+    .ai-chip:hover {
+        background: #e0e7ff;
+    }
+
+    .ai-action-card {
+        align-self: stretch;
+        margin-top: 4px;
+        padding: 12px;
+        border: 1px solid #c7d2fe;
+        border-radius: 10px;
+        background: #ffffff;
+        font-size: 0.86rem;
+        box-shadow: 0 2px 8px rgba(79, 70, 229, 0.08);
+    }
+
+    .ai-action-card button {
+        padding: 6px 12px;
+        border-radius: 6px;
+        font-family: inherit;
+        font-size: 0.82rem;
+        font-weight: 600;
+        cursor: pointer;
+        border: 1px solid #cbd5e1;
+        background: #ffffff;
+        color: #0f172a;
+    }
+
+    .ai-action-card button:first-child {
+        background: #4f46e5;
+        border-color: #4f46e5;
+        color: #ffffff;
+    }
+
+    .ai-action-card button:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+    }
+
+    #ai-input-wrap {
+        padding: 10px 12px 8px;
+        background: #ffffff;
+        border-top: 1px solid #e2e8f0;
+        flex-shrink: 0;
     }
 
     #ai-input-area {
         display: flex;
         gap: 8px;
-        flex-shrink: 0;
     }
 
     #ai-input {
         flex: 1;
-        padding: 10px;
-        box-sizing: border-box;
-        font-size: 14px;
+        padding: 9px 11px;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        font-family: inherit;
+        font-size: 0.88rem;
+        color: #0f172a;
+        min-width: 0;
     }
 
-    #ai-input-area button {
-        padding: 10px 18px;
+    #ai-input:focus {
+        outline: none;
+        border-color: #4f46e5;
+        box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.14);
+    }
+
+    #ai-send-btn {
+        padding: 9px 15px;
+        border: none;
+        border-radius: 8px;
+        background: #4f46e5;
+        color: #ffffff;
+        font-family: inherit;
+        font-size: 0.88rem;
+        font-weight: 600;
         cursor: pointer;
+        flex-shrink: 0;
+    }
+
+    #ai-send-btn:hover {
+        background: #4338ca;
+    }
+
+    #ai-input-meta {
+        display: flex;
+        justify-content: flex-end;
+        margin-top: 4px;
+    }
+
+    #ai-char-counter {
+        font-size: 0.72rem;
+        color: #64748b;
+    }
+
+    #ai-char-counter.is-near-limit {
+        color: #b45309;
+        font-weight: 600;
+    }
+
+    #ai-char-counter.is-at-limit {
+        color: #be123c;
+        font-weight: 700;
     }
 
     @media (max-width: 600px) {
-        body {
-            padding-bottom: 270px;
+        #ai-launcher-btn {
+            right: 14px;
+            bottom: 14px;
+            padding: 11px 15px;
+            font-size: 0.86rem;
         }
 
         #ai-bar {
-            max-height: 50vh;
-            padding: 8px;
-        }
-
-        #ai-messages {
-            max-height: 140px;
-        }
-
-        #ai-input-area button {
-            padding: 10px 14px;
+            right: 12px;
+            left: 12px;
+            bottom: 12px;
+            width: auto;
+            max-width: none;
+            height: 70vh;
+            max-height: 78vh;
         }
     }
 </style>
 
-
 <script>
-
     const AI_STORAGE_KEY =
         "placementTrackerAIConversation_{{ request.user.id }}";
     const AI_PENDING_ACTION_KEY =
         "placementTrackerAIPendingAction_{{ request.user.id }}";
+    const AI_DRAWER_KEY =
+        "placementTrackerAIDrawerOpen_{{ request.user.id }}";
 
     let aiConversation = [];
 
@@ -175,6 +435,7 @@
         try {
             sessionStorage.removeItem(AI_STORAGE_KEY);
             sessionStorage.removeItem(AI_PENDING_ACTION_KEY);
+            sessionStorage.removeItem(AI_DRAWER_KEY);
         } catch (e) {
             console.warn("Could not clear AI session storage.");
         }
@@ -218,6 +479,13 @@
             .replace(/\n/g, "<br>");
     }
 
+    function updateStarterChipsVisibility() {
+        const chips = document.getElementById("ai-starter-chips");
+        if (!chips) return;
+        const hasHistory = aiConversation.length > 0 || Boolean(getPendingAction());
+        chips.hidden = hasHistory;
+    }
+
     function appendUserMessage(text) {
         const messages = document.getElementById("ai-messages");
         if (!messages) return;
@@ -226,20 +494,18 @@
         div.textContent = text;
         messages.appendChild(div);
         messages.scrollTop = messages.scrollHeight;
+        updateStarterChipsVisibility();
     }
 
-    function appendBotMessage(formattedHtmlOrText, isRawText) {
+    function appendBotMessage(rawText) {
         const messages = document.getElementById("ai-messages");
         if (!messages) return null;
         const div = document.createElement("div");
         div.className = "ai-message ai-bot";
-        if (isRawText) {
-            div.textContent = formattedHtmlOrText;
-        } else {
-            div.innerHTML = formattedHtmlOrText;
-        }
+        div.innerHTML = formatAIResponse(rawText);
         messages.appendChild(div);
         messages.scrollTop = messages.scrollHeight;
+        updateStarterChipsVisibility();
         return div;
     }
 
@@ -251,6 +517,7 @@
         div.textContent = (isError ? "❌ " : "✅ ") + text;
         messages.appendChild(div);
         messages.scrollTop = messages.scrollHeight;
+        updateStarterChipsVisibility();
     }
 
     let isActionSubmitting = false;
@@ -422,11 +689,6 @@
     function createActionCard(actionData) {
         const card = document.createElement("div");
         card.className = "ai-action-card";
-        card.style.marginTop = "10px";
-        card.style.padding = "10px";
-        card.style.border = "1px solid #ccc";
-        card.style.borderRadius = "8px";
-        card.style.backgroundColor = "#fff";
 
         const header = document.createElement("strong");
 
@@ -469,6 +731,7 @@
             cancelBtn.addEventListener("click", function () {
                 clearPendingAction();
                 card.remove();
+                updateStarterChipsVisibility();
             });
 
             btnBox.appendChild(confirmBtn);
@@ -532,6 +795,7 @@
         cancelBtn.addEventListener("click", function () {
             clearPendingAction();
             card.remove();
+            updateStarterChipsVisibility();
         });
 
         btnBox.appendChild(addBtn);
@@ -545,7 +809,7 @@
         const messages = document.getElementById("ai-messages");
         if (!messages) return;
 
-        messages.innerHTML = "";
+        messages.textContent = "";
 
         if (aiConversation.length === 0) {
             const greeting = document.createElement("div");
@@ -587,13 +851,82 @@
             messages.appendChild(card);
         }
 
+        updateStarterChipsVisibility();
         messages.scrollTop = messages.scrollHeight;
     }
 
     restoreAIConversation();
 
+    // Drawer open/close state management
+    const aiBar = document.getElementById("ai-bar");
+    const aiLauncherBtn = document.getElementById("ai-launcher-btn");
+    const aiCloseBtn = document.getElementById("ai-close-btn");
+    const aiClearBtn = document.getElementById("ai-clear-btn");
     const aiInput = document.getElementById("ai-input");
+    const aiCharCounter = document.getElementById("ai-char-counter");
+
+    function setDrawerOpen(isOpen) {
+        if (!aiBar || !aiLauncherBtn) return;
+        aiBar.hidden = !isOpen;
+        aiLauncherBtn.hidden = isOpen;
+        aiLauncherBtn.setAttribute("aria-expanded", isOpen ? "true" : "false");
+        try {
+            sessionStorage.setItem(AI_DRAWER_KEY, isOpen ? "true" : "false");
+        } catch (e) {
+            // Ignore storage errors
+        }
+        if (isOpen) {
+            const messages = document.getElementById("ai-messages");
+            if (messages) messages.scrollTop = messages.scrollHeight;
+            if (aiInput) aiInput.focus();
+        }
+    }
+
+    (function initDrawerState() {
+        let shouldOpen = false;
+        try {
+            shouldOpen = sessionStorage.getItem(AI_DRAWER_KEY) === "true";
+        } catch (e) {
+            shouldOpen = false;
+        }
+        setDrawerOpen(shouldOpen);
+    })();
+
+    if (aiLauncherBtn) {
+        aiLauncherBtn.addEventListener("click", function () {
+            setDrawerOpen(true);
+        });
+    }
+
+    if (aiCloseBtn) {
+        aiCloseBtn.addEventListener("click", function () {
+            setDrawerOpen(false);
+        });
+    }
+
+    if (aiClearBtn) {
+        aiClearBtn.addEventListener("click", function () {
+            aiConversation = [];
+            try {
+                sessionStorage.removeItem(AI_STORAGE_KEY);
+                sessionStorage.removeItem(AI_PENDING_ACTION_KEY);
+            } catch (e) {
+                // Ignore storage errors
+            }
+            restoreAIConversation();
+        });
+    }
+
+    function updateCharCounter() {
+        if (!aiInput || !aiCharCounter) return;
+        const len = aiInput.value.length;
+        aiCharCounter.textContent = len + " / 1000";
+        aiCharCounter.classList.toggle("is-near-limit", len >= 800 && len < 1000);
+        aiCharCounter.classList.toggle("is-at-limit", len >= 1000);
+    }
+
     if (aiInput) {
+        aiInput.addEventListener("input", updateCharCounter);
         aiInput.addEventListener("keydown", function (event) {
             if (event.key === "Enter") {
                 event.preventDefault();
@@ -606,6 +939,17 @@
     if (aiSendBtn) {
         aiSendBtn.addEventListener("click", sendAIMessage);
     }
+
+    document.querySelectorAll(".ai-chip").forEach(function (chip) {
+        chip.addEventListener("click", function () {
+            const promptText = chip.getAttribute("data-prompt");
+            if (aiInput && promptText) {
+                aiInput.value = promptText;
+                updateCharCounter();
+                sendAIMessage();
+            }
+        });
+    });
 
     // Attach to any logout forms on the page to clean up user data
     document.querySelectorAll('form[action*="logout"]').forEach(function (form) {
@@ -632,6 +976,7 @@
 
         appendUserMessage(message);
         input.value = "";
+        updateCharCounter();
 
         const csrfInput = document.querySelector(
             '#ai-input-area input[name="csrfmiddlewaretoken"]'
@@ -640,7 +985,7 @@
 
         const messages = document.getElementById("ai-messages");
         const loadingDiv = document.createElement("div");
-        loadingDiv.className = "ai-message ai-bot";
+        loadingDiv.className = "ai-message ai-bot ai-typing";
         loadingDiv.id = "ai-loading";
         loadingDiv.textContent = "Thinking...";
         messages.appendChild(loadingDiv);
@@ -717,7 +1062,7 @@
                             content: cleanReply
                         });
                         saveAIConversation();
-                        appendBotMessage(formatAIResponse(cleanReply));
+                        appendBotMessage(cleanReply);
                     }
 
                     let resolvedTopicId = null;
@@ -739,6 +1084,7 @@
                     savePendingAction(pendingAction);
                     const card = createActionCard(pendingAction);
                     messages.appendChild(card);
+                    updateStarterChipsVisibility();
                     messages.scrollTop = messages.scrollHeight;
 
                 } else if (revMatch) {
@@ -765,7 +1111,7 @@
                             content: cleanReply
                         });
                         saveAIConversation();
-                        appendBotMessage(formatAIResponse(cleanReply));
+                        appendBotMessage(cleanReply);
                     }
 
                     const pendingAction = {
@@ -780,6 +1126,7 @@
                     savePendingAction(pendingAction);
                     const card = createActionCard(pendingAction);
                     messages.appendChild(card);
+                    updateStarterChipsVisibility();
                     messages.scrollTop = messages.scrollHeight;
 
                 } else {
@@ -788,7 +1135,7 @@
                         content: data.reply
                     });
                     saveAIConversation();
-                    appendBotMessage(formatAIResponse(data.reply));
+                    appendBotMessage(data.reply);
                 }
 
             } else {
@@ -804,5 +1151,4 @@
             appendStatusMessage("Something went wrong while contacting the AI.", true);
         }
     }
-
 </script>

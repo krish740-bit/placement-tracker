@@ -1,120 +1,284 @@
-<!DOCTYPE html>
-<html lang="en">
+{% extends "accounts/base.html" %}
 
-<head>
+{% block title %}Dashboard - Placement Tracker{% endblock %}
 
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <title>Dashboard - Placement Tracker</title>
-
-</head>
-
-<body>
-
-    <h1>Welcome to Placement Tracker</h1>
-
-    {% if messages %}
-    <ul class="messages">
-        {% for message in messages %}
-        <li>{{ message }}</li>
-        {% endfor %}
-    </ul>
-    {% endif %}
-
-    <h2>Overview</h2>
-    <ul>
-        <li>Subjects: {{ total_subjects }}</li>
-        <li>Questions Solved: {{ total_solved }} / {{ total_questions }} ({{ overall_progress }}%)</li>
-        <li>Solved This Week: {{ solved_this_week }}</li>
-        <li>Needs Revision: {{ total_revision }}</li>
-        <li>Active Goals: {{ active_goals_count }} | Completed Goals: {{ completed_goals_count }}</li>
-    </ul>
-
+{% block content %}
+<div class="page-header">
     <div>
-        <a href="{% url 'revision' %}">
-            Revision
-        </a>
-
-        <a href="{% url 'goals' %}">
-            Goals
-        </a>
-
-        <a href="{% url 'export_csv' %}">
-            Export CSV
-        </a>
-
-        <form method="POST" action="{% url 'import_starter_pack' %}" style="display: inline;">
-            {% csrf_token %}
-            <button type="submit">Import Starter Pack</button>
-        </form>
+        <h1 class="page-title">Preparation Overview</h1>
+        <p class="page-subtitle">Track DSA subjects, interview readiness, revision cadence, and placement goals.</p>
     </div>
 
-    <h2>Your Subjects</h2>
+    <div class="header-actions">
+        <a href="{% url 'export_csv' %}" class="btn btn-outline">Export CSV</a>
+        <form method="POST" action="{% url 'import_starter_pack' %}" class="inline-form">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-secondary">Import DSA &amp; CS Starter Pack</button>
+        </form>
+    </div>
+</div>
 
-    <form method="POST" action="{% url 'add_subject' %}">
+<!-- KPI Stat Cards Row -->
+<section class="kpi-grid" aria-label="Key metrics">
+    <div class="kpi-card">
+        <span class="kpi-label">Subjects</span>
+        <span class="kpi-value">{{ total_subjects }}</span>
+        <span class="kpi-meta">Active study tracks</span>
+    </div>
 
+    <div class="kpi-card">
+        <span class="kpi-label">Questions Solved</span>
+        <span class="kpi-value">{{ total_solved }} / {{ total_questions }}</span>
+        <div class="progress-track" aria-hidden="true">
+            <div class="progress-fill progress-success" style="width: {{ overall_progress }}%;"></div>
+        </div>
+    </div>
+
+    <div class="kpi-card">
+        <span class="kpi-label">Overall Completion</span>
+        <span class="kpi-value">{{ overall_progress }}%</span>
+        <span class="kpi-meta">Across all logged problems</span>
+    </div>
+
+    <div class="kpi-card">
+        <span class="kpi-label">Solved This Week</span>
+        <span class="kpi-value">{{ solved_this_week }}</span>
+        <span class="kpi-meta">Last 7 days</span>
+    </div>
+
+    <div class="kpi-card">
+        <span class="kpi-label">Revision Queue</span>
+        <span class="kpi-value">{{ total_revision }}</span>
+        <span class="kpi-meta"><a href="{% url 'revision' %}">Open Smart Queue &rarr;</a></span>
+    </div>
+
+    <div class="kpi-card">
+        <span class="kpi-label">Goals</span>
+        <span class="kpi-value">{{ active_goals_count }} Active</span>
+        <span class="kpi-meta">{{ completed_goals_count }} completed · <a href="{% url 'goals' %}">View Goals &rarr;</a></span>
+    </div>
+</section>
+
+<!-- Visual Analytics Section -->
+<section class="charts-grid" aria-label="Analytics charts">
+    <div class="card chart-card">
+        <div class="section-header" style="margin-bottom: 0;">
+            <h2 class="section-title">Subject Mastery</h2>
+            <span class="badge badge-primary">0–100%</span>
+        </div>
+        <div id="subject-chart-container" class="chart-wrapper">
+            <canvas id="subject-mastery-chart" aria-label="Subject mastery bar chart"></canvas>
+        </div>
+        <div id="subject-chart-empty" class="chart-placeholder" hidden>
+            <strong>No subject metrics yet</strong>
+            <span>Add subjects and topics to visualize mastery across your curriculum.</span>
+        </div>
+    </div>
+
+    <div class="card chart-card">
+        <div class="section-header" style="margin-bottom: 0;">
+            <h2 class="section-title">Difficulty Breakdown</h2>
+            <span class="badge badge-neutral">Solved vs Remaining</span>
+        </div>
+        <div id="difficulty-chart-container" class="chart-wrapper">
+            <canvas id="difficulty-breakdown-chart" aria-label="Question difficulty breakdown chart"></canvas>
+        </div>
+        <div id="difficulty-chart-empty" class="chart-placeholder" hidden>
+            <strong>No questions logged yet</strong>
+            <span>Log Easy, Medium, and Hard questions to see your difficulty distribution.</span>
+        </div>
+    </div>
+</section>
+
+<!-- Quick Add Subject Bar -->
+<section class="card quick-bar" aria-label="Quick actions">
+    <form method="POST" action="{% url 'add_subject' %}" class="inline-add-form">
         {% csrf_token %}
-
-        <input type="text" name="name" placeholder="Enter subject name" maxlength="100" required>
-
-        <button type="submit">
-            Add Subject
-        </button>
-
+        <label for="new-subject-name" class="sr-only">Subject name</label>
+        <input type="text" id="new-subject-name" name="name" class="form-control form-control-inline" placeholder="Add a new subject (e.g., System Design, DSA)..." maxlength="100" required>
+        <button type="submit" class="btn btn-primary">Add Subject</button>
     </form>
+</section>
 
+<!-- Subjects Grid -->
+<section aria-label="Your Subjects">
+    <div class="section-header">
+        <h2 class="section-title">Your Subjects</h2>
+        <span class="badge badge-neutral">{{ total_subjects }} total</span>
+    </div>
 
     {% if subject_data %}
-
-    <ul>
-
+    <div class="cards-grid">
         {% for item in subject_data %}
+        <article class="card card-interactive">
+            <div class="subject-card-top">
+                <div>
+                    <a href="{% url 'subject_detail' item.subject.id %}" class="subject-card-title">
+                        {{ item.subject.name }}
+                    </a>
+                    <p class="kpi-meta" style="margin-top: 4px;">
+                        {{ item.topic_count }} topic{{ item.topic_count|pluralize }} · {{ item.solved_questions }} / {{ item.total_questions }} solved
+                    </p>
+                </div>
+                <span class="badge badge-primary">{{ item.progress|floatformat:0 }}%</span>
+            </div>
 
-        <li>
+            <div class="progress-track" aria-hidden="true">
+                <div class="progress-fill {% if item.progress >= 75 %}progress-success{% elif item.progress < 40 and item.total_questions > 0 %}progress-warning{% endif %}" style="width: {{ item.progress }}%;"></div>
+            </div>
 
-            <a href="{% url 'subject_detail' item.subject.id %}">
-                {{ item.subject.name }}
-            </a>
-
-            <p>
-                Progress:
-                {{ item.progress|floatformat:0 }}%
-                ({{ item.solved_questions }} / {{ item.total_questions }} questions solved)
-            </p>
-
-            <a href="{% url 'edit_subject' item.subject.id %}">Edit</a>
-
-            <form method="POST" action="{% url 'delete_subject' item.subject.id %}" style="display: inline;">
-                {% csrf_token %}
-                <button type="submit">Delete</button>
-            </form>
-
-        </li>
-
+            <div class="card-footer-actions">
+                <a href="{% url 'subject_detail' item.subject.id %}" class="btn btn-secondary btn-sm">Open Tracker</a>
+                <div class="action-group">
+                    <a href="{% url 'edit_subject' item.subject.id %}" class="btn btn-outline btn-sm">Edit</a>
+                    <form method="POST" action="{% url 'delete_subject' item.subject.id %}" class="inline-form js-confirm-delete" data-confirm-message="Delete '{{ item.subject.name }}' and all its topics, questions, and notes?">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+                    </form>
+                </div>
+            </div>
+        </article>
         {% endfor %}
-
-    </ul>
-
+    </div>
     {% else %}
-
-    <p>You haven't added any subjects yet.</p>
-
+    <div class="empty-state">
+        <div class="empty-state-icon" aria-hidden="true">&#128218;</div>
+        <h3>Start tracking your placement prep</h3>
+        <p>You haven't added any subjects yet. Create your first subject above or import our curated DSA &amp; CS Core Starter Pack in one click.</p>
+        <form method="POST" action="{% url 'import_starter_pack' %}" class="inline-form" style="margin-top: 6px;">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-primary">Import DSA &amp; CS Starter Pack</button>
+        </form>
+    </div>
     {% endif %}
+</section>
 
+{{ chart_data|json_script:"dashboard-chart-data" }}
+{% endblock %}
 
-    <br>
+{% block extra_scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script>
+    (function () {
+        const dataEl = document.getElementById("dashboard-chart-data");
+        if (!dataEl) return;
 
-    <form method="POST" action="{% url 'logout' %}" style="display: inline;">
-        {% csrf_token %}
-        <button type="submit" id="logout-button">Logout</button>
-    </form>
+        let chartData = null;
+        try {
+            chartData = JSON.parse(dataEl.textContent);
+        } catch (err) {
+            return;
+        }
 
-    {{ chart_data|json_script:"dashboard-chart-data" }}
+        const subjectContainer = document.getElementById("subject-chart-container");
+        const subjectEmpty = document.getElementById("subject-chart-empty");
+        const diffContainer = document.getElementById("difficulty-chart-container");
+        const diffEmpty = document.getElementById("difficulty-chart-empty");
 
-    {% include "accounts/ai_bar.html" %}
+        const hasSubjects = Array.isArray(chartData.subject_labels) && chartData.subject_labels.length > 0;
+        const totalQuestionsSum = Array.isArray(chartData.difficulty_totals)
+            ? chartData.difficulty_totals.reduce(function (a, b) { return a + b; }, 0)
+            : 0;
 
+        if (!hasSubjects || typeof Chart === "undefined") {
+            if (subjectContainer) subjectContainer.hidden = true;
+            if (subjectEmpty) subjectEmpty.hidden = false;
+        } else {
+            const ctx1 = document.getElementById("subject-mastery-chart");
+            if (ctx1) {
+                new Chart(ctx1, {
+                    type: "bar",
+                    data: {
+                        labels: chartData.subject_labels,
+                        datasets: [
+                            {
+                                label: "Mastery (%)",
+                                data: chartData.subject_progress,
+                                backgroundColor: "#4f46e5",
+                                borderRadius: 6,
+                                maxBarThickness: 42
+                            }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { display: false }
+                        },
+                        scales: {
+                            y: {
+                                beginAtZero: true,
+                                max: 100,
+                                ticks: {
+                                    callback: function (value) { return value + "%"; }
+                                },
+                                grid: { color: "#f1f5f9" }
+                            },
+                            x: {
+                                grid: { display: false }
+                            }
+                        }
+                    }
+                });
+            }
+        }
 
-</body>
+        if (totalQuestionsSum === 0 || typeof Chart === "undefined") {
+            if (diffContainer) diffContainer.hidden = true;
+            if (diffEmpty) diffEmpty.hidden = false;
+        } else {
+            const solvedArr = chartData.difficulty_solved || [0, 0, 0];
+            const totalsArr = chartData.difficulty_totals || [0, 0, 0];
+            const remainingArr = totalsArr.map(function (total, idx) {
+                return Math.max(total - (solvedArr[idx] || 0), 0);
+            });
 
-</html>
+            const ctx2 = document.getElementById("difficulty-breakdown-chart");
+            if (ctx2) {
+                new Chart(ctx2, {
+                    type: "bar",
+                    data: {
+                        labels: chartData.difficulty_labels || ["Easy", "Medium", "Hard"],
+                        datasets: [
+                            {
+                                label: "Solved",
+                                data: solvedArr,
+                                backgroundColor: "#10b981",
+                                borderRadius: 6,
+                                maxBarThickness: 42
+                            },
+                            {
+                                label: "Remaining",
+                                data: remainingArr,
+                                backgroundColor: "#e2e8f0",
+                                borderRadius: 6,
+                                maxBarThickness: 42
+                            }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { position: "bottom" }
+                        },
+                        scales: {
+                            x: {
+                                stacked: true,
+                                grid: { display: false }
+                            },
+                            y: {
+                                stacked: true,
+                                beginAtZero: true,
+                                ticks: { precision: 0 },
+                                grid: { color: "#f1f5f9" }
+                            }
+                        }
+                    }
+                });
+            }
+        }
+    })();
+</script>
+{% endblock %}

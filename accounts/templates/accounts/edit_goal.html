@@ -1,125 +1,117 @@
-<!DOCTYPE html>
-<html>
+{% extends "accounts/base.html" %}
 
-<head>
-    <title>Edit Goal</title>
-</head>
+{% block title %}Edit Goal - Placement Tracker{% endblock %}
 
-<body>
+{% block breadcrumbs %}
+<nav class="breadcrumbs" aria-label="Breadcrumb">
+    <a href="{% url 'dashboard' %}">Dashboard</a>
+    <span class="breadcrumb-sep">/</span>
+    <a href="{% url 'goals' %}">Goals</a>
+    <span class="breadcrumb-sep">/</span>
+    <span class="breadcrumb-current">Edit Goal</span>
+</nav>
+{% endblock %}
 
-    <h1>Edit Goal</h1>
+{% block content %}
+<div class="card form-card">
+    <div class="page-header" style="margin-bottom: 18px;">
+        <div>
+            <h1 class="page-title" style="font-size: 1.45rem;">Edit Goal</h1>
+            <p class="page-subtitle">Update your goal target or subject/topic scope.</p>
+        </div>
+    </div>
 
     {% if error %}
-    <p>{{ error }}</p>
+    <p class="form-error">{{ error }}</p>
     {% endif %}
 
-    <form method="POST">
-
+    <form method="POST" class="form-stack">
         {% csrf_token %}
 
-        <input type="text" name="title" value="{{ form_title|default:goal.title }}" maxlength="200" required>
+        <div class="form-group">
+            <label for="goal-title" class="form-label">Goal Title</label>
+            <input type="text" id="goal-title" name="title" class="form-control" value="{{ form_title|default:goal.title }}" maxlength="200" required>
+        </div>
 
-        <br><br>
+        <div class="form-group">
+            <label for="goal-target" class="form-label">Target Solved Questions</label>
+            <input type="number" id="goal-target" name="target" class="form-control" min="1" value="{{ form_target|default:goal.target }}" required>
+        </div>
 
-        <input type="number" name="target" min="1" value="{{ form_target|default:goal.target }}" required>
+        <div class="form-group">
+            <label for="subject" class="form-label">Subject</label>
+            <select name="subject" id="subject" class="form-select">
+                <option value="">No Subject</option>
+                {% for subject in subjects %}
+                <option value="{{ subject.id }}" {% if goal.subject and goal.subject.id == subject.id %}selected{% endif %}>
+                    {{ subject.name }}
+                </option>
+                {% endfor %}
+            </select>
+        </div>
 
-        <br><br>
+        <div class="form-group">
+            <label for="topic" class="form-label">Topic</label>
+            <select name="topic" id="topic" class="form-select">
+                <option value="">No Topic</option>
+                {% for topic in topics %}
+                <option value="{{ topic.id }}" {% if goal.topic and goal.topic.id == topic.id %}selected{% endif %}>
+                    {{ topic.name }}
+                </option>
+                {% endfor %}
+            </select>
+        </div>
 
-        <select name="subject" id="subject">
-
-            <option value="">
-                No Subject
-            </option>
-
-            {% for subject in subjects %}
-
-            <option value="{{ subject.id }}" {% if goal.subject and goal.subject.id == subject.id %} selected {% endif %}>
-                {{ subject.name }}
-            </option>
-
-            {% endfor %}
-
-        </select>
-
-        <br><br>
-
-        <select name="topic" id="topic">
-
-            <option value="">
-                No Topic
-            </option>
-
-            {% for topic in topics %}
-
-            <option value="{{ topic.id }}" {% if goal.topic and goal.topic.id == topic.id %} selected {% endif %}>
-                {{ topic.name }}
-            </option>
-
-            {% endfor %}
-
-        </select>
-
-        <br><br>
-
-        <button type="submit">
-            Save Changes
-        </button>
-
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Save Changes</button>
+            <a href="{% url 'goals' %}" class="btn btn-outline">Cancel</a>
+        </div>
     </form>
+</div>
+{% endblock %}
 
-    <br>
+{% block extra_scripts %}
+<script>
+    const subjectSelect = document.getElementById("subject");
+    const topicSelect = document.getElementById("topic");
+    const currentGoalSubjectId = "{{ goal.subject.id|default:'' }}";
+    const currentGoalTopicId = "{{ goal.topic.id|default:'' }}";
 
-    <a href="{% url 'goals' %}">
-        Back to Goals
-    </a>
+    subjectSelect.addEventListener("change", function () {
+        const subjectId = this.value;
+        topicSelect.innerHTML = '<option value="">No Topic</option>';
 
-    <script>
-        const subjectSelect = document.getElementById("subject");
-        const topicSelect = document.getElementById("topic");
-        const currentGoalSubjectId = "{{ goal.subject.id|default:'' }}";
-        const currentGoalTopicId = "{{ goal.topic.id|default:'' }}";
+        if (!subjectId) {
+            return;
+        }
 
-        subjectSelect.addEventListener("change", function () {
-            const subjectId = this.value;
+        fetch(`/subjects/${subjectId}/topics/`)
+            .then(response => {
+                if (!response.ok) {
+                    throw new Error("Failed to fetch topics");
+                }
+                return response.json();
+            })
+            .then(data => {
+                topicSelect.innerHTML = '<option value="">No Topic</option>';
+                if (data.topics && data.topics.length > 0) {
+                    data.topics.forEach(topic => {
+                        const option = document.createElement("option");
+                        option.value = topic.id;
+                        option.textContent = topic.name;
 
-            topicSelect.innerHTML = '<option value="">No Topic</option>';
+                        if (currentGoalSubjectId && String(currentGoalSubjectId) === String(subjectId) &&
+                            currentGoalTopicId && String(currentGoalTopicId) === String(topic.id)) {
+                            option.selected = true;
+                        }
 
-            if (!subjectId) {
-                return;
-            }
-
-            fetch(`/subjects/${subjectId}/topics/`)
-                .then(response => {
-                    if (!response.ok) {
-                        throw new Error("Failed to fetch topics");
-                    }
-                    return response.json();
-                })
-                .then(data => {
-                    topicSelect.innerHTML = '<option value="">No Topic</option>';
-                    if (data.topics && data.topics.length > 0) {
-                        data.topics.forEach(topic => {
-                            const option = document.createElement("option");
-                            option.value = topic.id;
-                            option.textContent = topic.name;
-
-                            if (currentGoalSubjectId && String(currentGoalSubjectId) === String(subjectId) &&
-                                currentGoalTopicId && String(currentGoalTopicId) === String(topic.id)) {
-                                option.selected = true;
-                            }
-
-                            topicSelect.appendChild(option);
-                        });
-                    }
-                })
-                .catch(err => {
-                    console.error("Error loading subject topics:", err);
-                });
-        });
-    </script>
-
-    {% include "accounts/ai_bar.html" %}
-
-</body>
-
-</html>
+                        topicSelect.appendChild(option);
+                    });
+                }
+            })
+            .catch(err => {
+                console.error("Error loading subject topics:", err);
+            });
+    });
+</script>
+{% endblock %}

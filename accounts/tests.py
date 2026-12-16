@@ -1383,3 +1383,91 @@ class AIUpgradeAndValidationTests(TestCase):
         t500 = get_template("500.html")
         self.assertIn("404", t404.render({}))
         self.assertIn("500", t500.render({}))
+
+
+class UITemplateSmokeTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="student@example.com",
+            email="student@example.com",
+            password="StrongPassword123!",
+            first_name="Naitik",
+        )
+        self.subject = Subject.objects.create(user=self.user, name="DSA")
+        self.topic = Topic.objects.create(subject=self.subject, name="Graphs")
+        self.question = Question.objects.create(
+            topic=self.topic,
+            title="Number of Islands",
+            difficulty="Medium",
+            needs_revision=True,
+        )
+        self.note = Note.objects.create(
+            user=self.user,
+            subject=self.subject,
+            topic=self.topic,
+            title="BFS Pattern",
+            content="Use a queue and visited set.",
+        )
+        self.goal = Goal.objects.create(
+            user=self.user,
+            title="Solve 10 Graph Problems",
+            target=10,
+            subject=self.subject,
+            topic=self.topic,
+        )
+        self.client = Client()
+        self.client.login(username="student@example.com", password="StrongPassword123!")
+
+    def test_auth_pages_render_with_demo_cta(self):
+        anon = Client()
+        login_resp = anon.get("/login/")
+        self.assertEqual(login_resp.status_code, 200)
+        self.assertContains(login_resp, "demo-login-btn")
+        self.assertContains(login_resp, "Try Demo Account")
+
+        reg_resp = anon.get("/register/")
+        self.assertEqual(reg_resp.status_code, 200)
+        self.assertContains(reg_resp, "Create Your Account")
+
+    def test_dashboard_renders_base_charts_and_ai_drawer(self):
+        resp = self.client.get("/dashboard/")
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'id="dashboard-chart-data"')
+        self.assertContains(resp, 'id="subject-mastery-chart"')
+        self.assertContains(resp, 'id="difficulty-breakdown-chart"')
+        self.assertContains(resp, 'id="ai-launcher-btn"')
+        self.assertContains(resp, 'id="ai-clear-btn"')
+        self.assertContains(resp, 'id="confirm-delete-modal"')
+        self.assertContains(resp, 'id="logout-button"')
+
+    def test_workspace_and_edit_pages_render_cleanly(self):
+        urls = [
+            f"/subjects/{self.subject.id}/",
+            f"/subjects/{self.subject.id}/edit/",
+            f"/topics/{self.topic.id}/",
+            f"/topics/{self.topic.id}/edit/",
+            f"/questions/{self.question.id}/edit/",
+            f"/notes/{self.note.id}/edit/",
+            "/revision/",
+            "/goals/",
+            "/goals/add/",
+            f"/goals/edit/{self.goal.id}/",
+        ]
+        for url in urls:
+            resp = self.client.get(url)
+            self.assertEqual(resp.status_code, 200, f"Failed rendering {url}")
+            self.assertContains(resp, 'id="ai-bar"')
+            self.assertContains(resp, 'id="confirm-delete-modal"')
+
+    def test_topic_and_revision_preserve_ajax_selectors(self):
+        topic_resp = self.client.get(f"/topics/{self.topic.id}/")
+        self.assertContains(topic_resp, "js-toggle-solved-form")
+        self.assertContains(topic_resp, "js-toggle-revision-form")
+        self.assertContains(topic_resp, "js-mark-revised-form")
+        self.assertContains(topic_resp, f'data-question-id="{self.question.id}"')
+        self.assertContains(topic_resp, f'data-goal-id="{self.goal.id}"')
+
+        rev_resp = self.client.get("/revision/")
+        self.assertContains(rev_resp, "js-mark-revised-form")
+        self.assertContains(rev_resp, "js-toggle-revision-form")
+        self.assertContains(rev_resp, f'data-question-id="{self.question.id}"')

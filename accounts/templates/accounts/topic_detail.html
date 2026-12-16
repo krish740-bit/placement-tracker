@@ -1,374 +1,350 @@
-{% load static %}
+{% extends "accounts/base.html" %}
 
-<!DOCTYPE html>
-<html lang="en">
+{% block title %}{{ topic.name }} - Placement Tracker{% endblock %}
 
-<head>
+{% block breadcrumbs %}
+<nav class="breadcrumbs" aria-label="Breadcrumb">
+    <a href="{% url 'dashboard' %}">Dashboard</a>
+    <span class="breadcrumb-sep">/</span>
+    <a href="{% url 'subject_detail' topic.subject.id %}">{{ topic.subject.name }}</a>
+    <span class="breadcrumb-sep">/</span>
+    <span class="breadcrumb-current">{{ topic.name }}</span>
+</nav>
+{% endblock %}
 
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <title>{{ topic.name }} - Placement Tracker</title>
-
-    <link rel="stylesheet" href="{% static 'accounts/style.css' %}">
-
-</head>
-
-<body>
-
-    <h1>{{ topic.name }}</h1>
-
-    {% if messages %}
-    <ul class="messages">
-        {% for message in messages %}
-        <li>{{ message }}</li>
-        {% endfor %}
-    </ul>
-    {% endif %}
-
+{% block content %}
+<div class="page-header">
     <div>
-        <a href="{% url 'edit_topic' topic.id %}">Edit Topic</a>
-        <form method="POST" action="{% url 'delete_topic' topic.id %}" style="display: inline;">
+        <h1 class="page-title">{{ topic.name }}</h1>
+        <p class="page-subtitle">{{ topic.subject.name }} topic tracker</p>
+    </div>
+
+    <div class="header-actions">
+        <a href="{% url 'edit_topic' topic.id %}" class="btn btn-outline">Edit Topic</a>
+        <form method="POST" action="{% url 'delete_topic' topic.id %}" class="inline-form js-confirm-delete" data-confirm-message="Delete topic '{{ topic.name }}' and all its questions?">
             {% csrf_token %}
-            <button type="submit">Delete Topic</button>
+            <button type="submit" class="btn btn-danger">Delete Topic</button>
+        </form>
+    </div>
+</div>
+
+<!-- Topic Progress Summary Card -->
+<section class="card" style="margin-bottom: 20px;" aria-label="Topic progress">
+    <div class="subject-card-top">
+        <div>
+            <h2 class="section-title">Topic Progress</h2>
+            <p id="topic-solved-summary" class="kpi-meta" style="margin-top: 4px;">
+                {{ solved_questions }} / {{ total_questions }} questions solved
+            </p>
+        </div>
+        <span id="topic-progress-summary" class="badge badge-primary">
+            Progress: {{ progress|floatformat:0 }}%
+        </span>
+    </div>
+
+    <div class="progress-track" aria-hidden="true">
+        <div id="topic-progress-bar" class="progress-fill progress-success" style="width: {{ progress }}%;"></div>
+    </div>
+</section>
+
+<!-- Topic Goals -->
+{% if topic_goal_data %}
+<section style="margin-bottom: 20px;" aria-label="Topic goals">
+    <div class="section-header">
+        <h2 class="section-title">Topic Goals</h2>
+    </div>
+    <div class="cards-grid">
+        {% for item in topic_goal_data %}
+        <div class="card" data-goal-id="{{ item.goal.id }}">
+            <div class="subject-card-top">
+                <h3 style="font-size: 1rem;">{{ item.goal.title }}</h3>
+                <span class="badge badge-primary js-goal-text">
+                    {{ item.completed }} / {{ item.target }} — {{ item.progress|floatformat:0 }}%
+                </span>
+            </div>
+            <div class="progress-track" aria-hidden="true">
+                <div class="progress-fill js-goal-bar" style="width: {{ item.progress }}%;"></div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}
+
+<!-- Add Question & Collapsible Bulk Import -->
+<section class="two-col-grid" style="margin-top: 0; margin-bottom: 22px;">
+    <div class="card">
+        <h2 class="section-title" style="margin-bottom: 12px;">Add Question</h2>
+        <form method="POST" action="{% url 'add_question' topic.id %}" class="form-stack">
+            {% csrf_token %}
+            <div class="form-group">
+                <label for="add-q-title" class="form-label">Question Title</label>
+                <input type="text" id="add-q-title" name="title" class="form-control" placeholder="e.g., Two Sum" maxlength="200" required>
+            </div>
+            <div class="form-group">
+                <label for="add-q-link" class="form-label">Problem Link (optional)</label>
+                <input type="url" id="add-q-link" name="link" class="form-control" placeholder="https://leetcode.com/problems/...">
+            </div>
+            <div class="form-group">
+                <label for="add-q-difficulty" class="form-label">Difficulty</label>
+                <select id="add-q-difficulty" name="difficulty" class="form-select">
+                    {% for value, label in difficulty_choices %}
+                    <option value="{{ value }}" {% if value == "Medium" %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Add Question</button>
+            </div>
         </form>
     </div>
 
-    <h2>Progress</h2>
-
-    <p id="topic-solved-summary">
-        {{ solved_questions }} / {{ total_questions }} questions solved
-    </p>
-
-    <p id="topic-progress-summary">
-        Progress: {{ progress|floatformat:0 }}%
-    </p>
-
-    <p>
-        This is your {{ topic.name }} tracker.
-    </p>
-
-    <h2>Goals</h2>
-
-    {% if topic_goal_data %}
-
-    {% for item in topic_goal_data %}
-
-    <div data-goal-id="{{ item.goal.id }}">
-
-        <h3>
-            {{ item.goal.title }}
-        </h3>
-
-        <p class="js-goal-text">
-            {{ item.completed }}
-            /
-            {{ item.target }}
-            —
-            {{ item.progress|floatformat:0 }}%
-        </p>
-
-        <div style="
-                width: 300px;
-                height: 10px;
-                background: #ddd;
-            ">
-
-            <div class="js-goal-bar" style="
-                    width: {{ item.progress }}%;
-                    height: 10px;
-                    background: #777;
-                ">
-
-            </div>
-
-        </div>
-
+    <div>
+        <details class="collapsible-card">
+            <summary>Bulk Import Questions (Title | Link | Difficulty)</summary>
+            <form method="POST" action="{% url 'bulk_import_questions' topic.id %}" class="form-stack">
+                {% csrf_token %}
+                <div class="form-group">
+                    <label for="bulk-questions-text" class="form-label">Paste one question per line</label>
+                    <textarea id="bulk-questions-text" name="questions_text" class="form-textarea" rows="6" placeholder="Two Sum | https://leetcode.com/problems/two-sum/ | Easy&#10;Merge Intervals | https://leetcode.com/problems/merge-intervals/ | Medium&#10;Word Ladder"></textarea>
+                </div>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-secondary">Import Questions</button>
+                </div>
+            </form>
+        </details>
     </div>
+</section>
 
-    <br>
+<!-- Filter Toolbar -->
+<section class="card" style="margin-bottom: 18px;" aria-label="Filter questions">
+    <form method="GET" action="{% url 'topic_detail' topic.id %}" class="filter-toolbar">
+        <label for="filter-q" class="sr-only">Search questions</label>
+        <input type="text" id="filter-q" name="q" value="{{ q }}" class="form-control form-control-inline" placeholder="Search title...">
 
-    {% endfor %}
-
-    {% else %}
-
-    <p>No goals for this topic.</p>
-
-    {% endif %}
-
-
-    <h2>Add Question</h2>
-
-    <form method="POST" action="{% url 'add_question' topic.id %}">
-
-        {% csrf_token %}
-
-        <input type="text" name="title" placeholder="Question title" maxlength="200" required>
-
-        <input type="url" name="link" placeholder="Question URL">
-
-        <select name="difficulty">
-            {% for value, label in difficulty_choices %}
-            <option value="{{ value }}" {% if value == "Medium" %}selected{% endif %}>{{ label }}</option>
-            {% endfor %}
-        </select>
-
-        <button type="submit">
-            Add Question
-        </button>
-
-    </form>
-
-    <h2>Bulk Import Questions</h2>
-
-    <form method="POST" action="{% url 'bulk_import_questions' topic.id %}">
-        {% csrf_token %}
-        <textarea name="questions_text" rows="4" cols="60" placeholder="One per line: Title | Link | Difficulty (Link & Difficulty optional)"></textarea>
-        <br>
-        <button type="submit">Bulk Import</button>
-    </form>
-
-    <h2>Filter Questions</h2>
-
-    <form method="GET" action="{% url 'topic_detail' topic.id %}">
-        <input type="text" name="q" value="{{ q }}" placeholder="Search title...">
-
-        <select name="status">
+        <label for="filter-status" class="sr-only">Status filter</label>
+        <select id="filter-status" name="status" class="form-select" style="width: auto;">
             <option value="all" {% if status_filter == "all" %}selected{% endif %}>All Statuses</option>
             <option value="solved" {% if status_filter == "solved" %}selected{% endif %}>Solved</option>
             <option value="unsolved" {% if status_filter == "unsolved" %}selected{% endif %}>Unsolved</option>
             <option value="revision" {% if status_filter == "revision" %}selected{% endif %}>Needs Revision</option>
         </select>
 
-        <select name="difficulty">
+        <label for="filter-difficulty" class="sr-only">Difficulty filter</label>
+        <select id="filter-difficulty" name="difficulty" class="form-select" style="width: auto;">
             <option value="all" {% if difficulty_filter == "all" %}selected{% endif %}>All Difficulties</option>
             {% for value, label in difficulty_choices %}
             <option value="{{ value }}" {% if difficulty_filter == value %}selected{% endif %}>{{ label }}</option>
             {% endfor %}
         </select>
 
-        <button type="submit">Filter</button>
-        <a href="{% url 'topic_detail' topic.id %}">Reset</a>
+        <button type="submit" class="btn btn-primary btn-sm">Apply Filters</button>
+        <a href="{% url 'topic_detail' topic.id %}" class="btn btn-outline btn-sm">Clear Filters</a>
     </form>
+</section>
 
-
-    <h2>Questions</h2>
+<!-- Questions List -->
+<section aria-label="Questions">
+    <div class="section-header">
+        <h2 class="section-title">Questions</h2>
+    </div>
 
     {% if questions %}
-
-    <ul>
-
+    <ul class="question-list">
         {% for question in questions %}
+        <li class="question-card" data-question-id="{{ question.id }}">
+            <div class="question-main">
+                <div class="question-title-row">
+                    <span class="question-title">{{ question.title }}</span>
 
-        <li data-question-id="{{ question.id }}">
-
-            <strong>{{ question.title }}</strong>
-            <span>({{ question.difficulty }})</span>
-
-            {% if question.link %}
-
-            <a href="{{ question.link }}" target="_blank" rel="noopener noreferrer">
-                Open
-            </a>
-
-            {% endif %}
-
-            <a href="{% url 'edit_question' question.id %}">Edit</a>
-
-            <form method="POST" action="{% url 'delete_question' question.id %}" style="display: inline;">
-                {% csrf_token %}
-                <input type="hidden" name="next" value="{% url 'topic_detail' topic.id %}">
-                <button type="submit">Delete</button>
-            </form>
-
-            <p>
-                Solved:
-                <span class="js-solved-status">{% if question.solved %}Yes{% else %}No{% endif %}</span>
-                <span class="js-solved-at">{% if question.solved_at %} ({{ question.solved_at|date:"Y-m-d" }}){% endif %}</span>
-            </p>
-
-            <form method="POST" action="{% url 'toggle_question_solved' question.id %}" class="js-toggle-solved-form">
-
-                {% csrf_token %}
-
-                <button type="submit" class="js-toggle-solved-btn">
-
-                    {% if question.solved %}
-                    Mark as Unsolved
+                    {% if question.difficulty == "Easy" %}
+                    <span class="badge badge-easy">{{ question.difficulty }}</span>
+                    {% elif question.difficulty == "Hard" %}
+                    <span class="badge badge-hard">{{ question.difficulty }}</span>
                     {% else %}
-                    Mark as Solved
+                    <span class="badge badge-medium">{{ question.difficulty }}</span>
                     {% endif %}
 
-                </button>
-
-            </form>
-
-
-            <p>
-                Revision:
-                <span class="js-revision-status">{% if question.needs_revision %}Yes{% else %}No{% endif %}</span>
-                <span class="js-last-revised-at">{% if question.last_revised_at %} (Last revised: {{ question.last_revised_at|date:"Y-m-d" }}){% endif %}</span>
-            </p>
-
-
-            <form method="POST" action="{% url 'toggle_question_revision' question.id %}" class="js-toggle-revision-form">
-
-                {% csrf_token %}
-
-                <input type="hidden" name="next" value="{% url 'topic_detail' topic.id %}">
-
-                <button type="submit" class="js-toggle-revision-btn">
-
-                    {% if question.needs_revision %}
-                    Remove from Revision
-                    {% else %}
-                    Add to Revision
+                    {% if question.link %}
+                    <a href="{{ question.link }}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">Open &nearr;</a>
                     {% endif %}
+                </div>
 
-                </button>
+                <div class="question-meta-row">
+                    <span>
+                        Solved:
+                        <span class="badge {% if question.solved %}badge-solved{% else %}badge-unsolved{% endif %} js-solved-status">{% if question.solved %}Yes{% else %}No{% endif %}</span>
+                        <span class="js-solved-at">{% if question.solved_at %} ({{ question.solved_at|date:"Y-m-d" }}){% endif %}</span>
+                    </span>
 
-            </form>
+                    <span>
+                        Revision:
+                        <span class="badge {% if question.needs_revision %}badge-revision{% else %}badge-neutral{% endif %} js-revision-status">{% if question.needs_revision %}Yes{% else %}No{% endif %}</span>
+                        <span class="js-last-revised-at">{% if question.last_revised_at %} (Last revised: {{ question.last_revised_at|date:"Y-m-d" }}){% endif %}</span>
+                    </span>
+                </div>
+            </div>
 
-            {% if question.needs_revision %}
-            <form method="POST" action="{% url 'mark_question_revised' question.id %}" class="js-mark-revised-form" style="display: inline;">
-                {% csrf_token %}
-                <input type="hidden" name="next" value="{% url 'topic_detail' topic.id %}">
-                <button type="submit">Mark Revised</button>
-            </form>
-            {% endif %}
+            <div class="question-actions">
+                <form method="POST" action="{% url 'toggle_question_solved' question.id %}" class="inline-form js-toggle-solved-form">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-sm {% if question.solved %}btn-success-soft{% else %}btn-outline{% endif %} js-toggle-solved-btn">
+                        {% if question.solved %}Mark as Unsolved{% else %}Mark as Solved{% endif %}
+                    </button>
+                </form>
 
+                <form method="POST" action="{% url 'toggle_question_revision' question.id %}" class="inline-form js-toggle-revision-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="{% url 'topic_detail' topic.id %}">
+                    <button type="submit" class="btn btn-sm {% if question.needs_revision %}btn-revision-soft{% else %}btn-outline{% endif %} js-toggle-revision-btn">
+                        {% if question.needs_revision %}Remove from Revision{% else %}Add to Revision{% endif %}
+                    </button>
+                </form>
+
+                <form method="POST" action="{% url 'mark_question_revised' question.id %}" class="inline-form js-mark-revised-form" {% if not question.needs_revision %}hidden{% endif %}>
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="{% url 'topic_detail' topic.id %}">
+                    <button type="submit" class="btn btn-secondary btn-sm">Mark Revised</button>
+                </form>
+
+                <a href="{% url 'edit_question' question.id %}" class="btn btn-outline btn-sm">Edit</a>
+
+                <form method="POST" action="{% url 'delete_question' question.id %}" class="inline-form js-confirm-delete" data-confirm-message="Delete question '{{ question.title }}'?">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="{% url 'topic_detail' topic.id %}">
+                    <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+                </form>
+            </div>
         </li>
-
-        <br>
-
         {% endfor %}
-
     </ul>
-
     {% else %}
-
-    <p>No questions added yet.</p>
-
+    <div class="empty-state">
+        <p>No questions match the current filters or none have been added yet.</p>
+    </div>
     {% endif %}
+</section>
+{% endblock %}
 
+{% block extra_scripts %}
+<script>
+    (function () {
+        function updateTopicSummary(data) {
+            const solvedSummary = document.getElementById("topic-solved-summary");
+            const progressSummary = document.getElementById("topic-progress-summary");
+            const progressBar = document.getElementById("topic-progress-bar");
 
-    <br>
-
-    <a href="{% url 'subject_detail' topic.subject.id %}">
-        Back to {{ topic.subject.name }}
-    </a>
-
-    <script>
-        (function () {
-            function updateTopicSummary(data) {
-                const solvedSummary = document.getElementById("topic-solved-summary");
-                const progressSummary = document.getElementById("topic-progress-summary");
-
-                if (solvedSummary) {
-                    solvedSummary.textContent =
-                        data.topic_solved_questions + " / " + data.topic_total_questions + " questions solved";
-                }
-                if (progressSummary) {
-                    progressSummary.textContent =
-                        "Progress: " + Math.round(data.topic_progress) + "%";
-                }
-
-                if (Array.isArray(data.topic_goals)) {
-                    data.topic_goals.forEach(function (goalItem) {
-                        const goalEl = document.querySelector('[data-goal-id="' + goalItem.id + '"]');
-                        if (!goalEl) return;
-                        const textEl = goalEl.querySelector(".js-goal-text");
-                        const barEl = goalEl.querySelector(".js-goal-bar");
-                        if (textEl) {
-                            textEl.textContent =
-                                goalItem.completed + " / " + goalItem.target + " — " + Math.round(goalItem.progress) + "%";
-                        }
-                        if (barEl) {
-                            barEl.style.width = goalItem.progress + "%";
-                        }
-                    });
-                }
+            if (solvedSummary) {
+                solvedSummary.textContent =
+                    data.topic_solved_questions + " / " + data.topic_total_questions + " questions solved";
+            }
+            if (progressSummary) {
+                progressSummary.textContent =
+                    "Progress: " + Math.round(data.topic_progress) + "%";
+            }
+            if (progressBar) {
+                progressBar.style.width = data.topic_progress + "%";
             }
 
-            function updateQuestionRow(row, data) {
-                const solvedStatus = row.querySelector(".js-solved-status");
-                const solvedAt = row.querySelector(".js-solved-at");
-                const solvedBtn = row.querySelector(".js-toggle-solved-btn");
-
-                if (solvedStatus) {
-                    solvedStatus.textContent = data.solved ? "Yes" : "No";
-                }
-                if (solvedAt) {
-                    solvedAt.textContent = data.solved_at
-                        ? " (" + data.solved_at.slice(0, 10) + ")"
-                        : "";
-                }
-                if (solvedBtn) {
-                    solvedBtn.textContent = data.solved ? "Mark as Unsolved" : "Mark as Solved";
-                }
-
-                const revStatus = row.querySelector(".js-revision-status");
-                const revAt = row.querySelector(".js-last-revised-at");
-                const revBtn = row.querySelector(".js-toggle-revision-btn");
-
-                if (revStatus) {
-                    revStatus.textContent = data.needs_revision ? "Yes" : "No";
-                }
-                if (revAt) {
-                    revAt.textContent = data.last_revised_at
-                        ? " (Last revised: " + data.last_revised_at.slice(0, 10) + ")"
-                        : "";
-                }
-                if (revBtn) {
-                    revBtn.textContent = data.needs_revision ? "Remove from Revision" : "Add to Revision";
-                }
-            }
-
-            document.querySelectorAll(".js-toggle-solved-form, .js-toggle-revision-form, .js-mark-revised-form").forEach(function (form) {
-                form.addEventListener("submit", async function (event) {
-                    event.preventDefault();
-                    const row = form.closest("li[data-question-id]");
-                    const btn = form.querySelector('button[type="submit"]');
-                    const csrfInput = form.querySelector('input[name="csrfmiddlewaretoken"]');
-                    const csrfToken = csrfInput ? csrfInput.value : "";
-
-                    if (btn) btn.disabled = true;
-
-                    try {
-                        const response = await fetch(form.action, {
-                            method: "POST",
-                            headers: {
-                                "X-Requested-With": "XMLHttpRequest",
-                                "Accept": "application/json",
-                                "X-CSRFToken": csrfToken
-                            },
-                            body: new FormData(form)
-                        });
-
-                        if (!response.ok) {
-                            form.submit();
-                            return;
-                        }
-
-                        const data = await response.json();
-                        if (data && data.success) {
-                            if (row) updateQuestionRow(row, data);
-                            updateTopicSummary(data);
-                        } else {
-                            form.submit();
-                        }
-                    } catch (err) {
-                        form.submit();
-                    } finally {
-                        if (btn) btn.disabled = false;
+            if (Array.isArray(data.topic_goals)) {
+                data.topic_goals.forEach(function (goalItem) {
+                    const goalEl = document.querySelector('[data-goal-id="' + goalItem.id + '"]');
+                    if (!goalEl) return;
+                    const textEl = goalEl.querySelector(".js-goal-text");
+                    const barEl = goalEl.querySelector(".js-goal-bar");
+                    if (textEl) {
+                        textEl.textContent =
+                            goalItem.completed + " / " + goalItem.target + " — " + Math.round(goalItem.progress) + "%";
+                    }
+                    if (barEl) {
+                        barEl.style.width = goalItem.progress + "%";
                     }
                 });
+            }
+        }
+
+        function updateQuestionRow(row, data) {
+            const solvedStatus = row.querySelector(".js-solved-status");
+            const solvedAt = row.querySelector(".js-solved-at");
+            const solvedBtn = row.querySelector(".js-toggle-solved-btn");
+
+            if (solvedStatus) {
+                solvedStatus.textContent = data.solved ? "Yes" : "No";
+                solvedStatus.className = "badge js-solved-status " + (data.solved ? "badge-solved" : "badge-unsolved");
+            }
+            if (solvedAt) {
+                solvedAt.textContent = data.solved_at
+                    ? " (" + data.solved_at.slice(0, 10) + ")"
+                    : "";
+            }
+            if (solvedBtn) {
+                solvedBtn.textContent = data.solved ? "Mark as Unsolved" : "Mark as Solved";
+                solvedBtn.className = "btn btn-sm js-toggle-solved-btn " + (data.solved ? "btn-success-soft" : "btn-outline");
+            }
+
+            const revStatus = row.querySelector(".js-revision-status");
+            const revAt = row.querySelector(".js-last-revised-at");
+            const revBtn = row.querySelector(".js-toggle-revision-btn");
+            const markRevisedForm = row.querySelector(".js-mark-revised-form");
+
+            if (revStatus) {
+                revStatus.textContent = data.needs_revision ? "Yes" : "No";
+                revStatus.className = "badge js-revision-status " + (data.needs_revision ? "badge-revision" : "badge-neutral");
+            }
+            if (revAt) {
+                revAt.textContent = data.last_revised_at
+                    ? " (Last revised: " + data.last_revised_at.slice(0, 10) + ")"
+                    : "";
+            }
+            if (revBtn) {
+                revBtn.textContent = data.needs_revision ? "Remove from Revision" : "Add to Revision";
+                revBtn.className = "btn btn-sm js-toggle-revision-btn " + (data.needs_revision ? "btn-revision-soft" : "btn-outline");
+            }
+            if (markRevisedForm) {
+                markRevisedForm.hidden = !data.needs_revision;
+            }
+        }
+
+        document.querySelectorAll(".js-toggle-solved-form, .js-toggle-revision-form, .js-mark-revised-form").forEach(function (form) {
+            form.addEventListener("submit", async function (event) {
+                event.preventDefault();
+                const row = form.closest("li[data-question-id]");
+                const btn = form.querySelector('button[type="submit"]');
+                const csrfInput = form.querySelector('input[name="csrfmiddlewaretoken"]');
+                const csrfToken = csrfInput ? csrfInput.value : "";
+
+                if (btn) btn.disabled = true;
+
+                try {
+                    const response = await fetch(form.action, {
+                        method: "POST",
+                        headers: {
+                            "X-Requested-With": "XMLHttpRequest",
+                            "Accept": "application/json",
+                            "X-CSRFToken": csrfToken
+                        },
+                        body: new FormData(form)
+                    });
+
+                    if (!response.ok) {
+                        form.submit();
+                        return;
+                    }
+
+                    const data = await response.json();
+                    if (data && data.success) {
+                        if (row) updateQuestionRow(row, data);
+                        updateTopicSummary(data);
+                    } else {
+                        form.submit();
+                    }
+                } catch (err) {
+                    form.submit();
+                } finally {
+                    if (btn) btn.disabled = false;
+                }
             });
-        })();
-    </script>
-
-    {% include "accounts/ai_bar.html" %}
-
-</body>
-
-</html>
+        });
+    })();
+</script>
+{% endblock %}

@@ -1,0 +1,171 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Placement Tracker{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'accounts/style.css' %}">
+    {% block extra_head %}{% endblock %}
+</head>
+
+<body>
+
+    <header class="app-navbar">
+        <div class="app-navbar-inner">
+            <a href="{% url 'dashboard' %}" class="brand-link">
+                <span class="brand-mark" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                        <polyline points="22 4 12 14.01 9 11.01"></polyline>
+                    </svg>
+                </span>
+                <span>Placement Tracker</span>
+            </a>
+
+            <button type="button" id="mobile-nav-toggle" class="nav-toggle" aria-expanded="false" aria-controls="primary-nav-menu" aria-label="Toggle navigation">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="3" y1="6" x2="21" y2="6"></line>
+                    <line x1="3" y1="12" x2="21" y2="12"></line>
+                    <line x1="3" y1="18" x2="21" y2="18"></line>
+                </svg>
+            </button>
+
+            <div class="nav-menu" id="primary-nav-menu">
+                <nav aria-label="Primary navigation">
+                    <ul class="nav-links">
+                        <li>
+                            <a href="{% url 'dashboard' %}" class="nav-link {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}">
+                                Dashboard
+                            </a>
+                        </li>
+                        <li>
+                            <a href="{% url 'revision' %}" class="nav-link {% if request.resolver_match.url_name == 'revision' %}active{% endif %}">
+                                Revision
+                            </a>
+                        </li>
+                        <li>
+                            <a href="{% url 'goals' %}" class="nav-link {% if request.resolver_match.url_name == 'goals' or request.resolver_match.url_name == 'add_goal' or request.resolver_match.url_name == 'edit_goal' %}active{% endif %}">
+                                Goals
+                            </a>
+                        </li>
+                    </ul>
+                </nav>
+
+                <div class="nav-actions">
+                    <a href="{% url 'export_csv' %}" class="btn btn-outline btn-sm">Export CSV</a>
+
+                    <span class="user-pill" title="{{ request.user.email|default:request.user.username }}">
+                        {{ request.user.first_name|default:request.user.email|default:request.user.username }}
+                    </span>
+
+                    <form method="POST" action="{% url 'logout' %}" class="inline-form">
+                        {% csrf_token %}
+                        <button type="submit" id="logout-button" class="btn btn-ghost btn-sm">Logout</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="app-container">
+        {% block breadcrumbs %}{% endblock %}
+
+        {% if messages %}
+        <div class="messages-stack" role="status" aria-live="polite">
+            {% for message in messages %}
+            <div class="alert-banner {% if message.tags %}alert-{{ message.tags }}{% else %}alert-info{% endif %}">
+                <span>{{ message }}</span>
+                <button type="button" class="alert-dismiss" aria-label="Dismiss message">&times;</button>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        {% block content %}{% endblock %}
+    </main>
+
+    <!-- Reusable Delete Confirmation Modal -->
+    <div id="confirm-delete-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="confirm-delete-title" hidden>
+        <div class="modal-dialog">
+            <h2 id="confirm-delete-title" class="modal-title">Confirm Delete</h2>
+            <p id="confirm-delete-message" class="modal-body">Are you sure you want to delete this item? This action cannot be undone.</p>
+            <div class="modal-actions">
+                <button type="button" id="confirm-delete-cancel" class="btn btn-outline">Cancel</button>
+                <button type="button" id="confirm-delete-submit" class="btn btn-danger-solid">Delete</button>
+            </div>
+        </div>
+    </div>
+
+    {% include "accounts/ai_bar.html" %}
+
+    <script>
+        (function () {
+            const navToggle = document.getElementById("mobile-nav-toggle");
+            const navMenu = document.getElementById("primary-nav-menu");
+            if (navToggle && navMenu) {
+                navToggle.addEventListener("click", function () {
+                    const isOpen = navMenu.classList.toggle("is-open");
+                    navToggle.setAttribute("aria-expanded", isOpen ? "true" : "false");
+                });
+            }
+
+            document.querySelectorAll(".alert-dismiss").forEach(function (btn) {
+                btn.addEventListener("click", function () {
+                    const banner = btn.closest(".alert-banner");
+                    if (banner) banner.remove();
+                });
+            });
+
+            const modal = document.getElementById("confirm-delete-modal");
+            const modalMsg = document.getElementById("confirm-delete-message");
+            const cancelBtn = document.getElementById("confirm-delete-cancel");
+            const confirmBtn = document.getElementById("confirm-delete-submit");
+            let pendingDeleteForm = null;
+
+            function closeModal() {
+                if (modal) modal.hidden = true;
+                pendingDeleteForm = null;
+            }
+
+            if (modal && modalMsg && cancelBtn && confirmBtn) {
+                document.querySelectorAll("form.js-confirm-delete").forEach(function (form) {
+                    form.addEventListener("submit", function (event) {
+                        event.preventDefault();
+                        pendingDeleteForm = form;
+                        modalMsg.textContent =
+                            form.getAttribute("data-confirm-message") ||
+                            "Are you sure you want to delete this item? This action cannot be undone.";
+                        modal.hidden = false;
+                        cancelBtn.focus();
+                    });
+                });
+
+                cancelBtn.addEventListener("click", closeModal);
+                confirmBtn.addEventListener("click", function () {
+                    if (pendingDeleteForm) {
+                        const formToSubmit = pendingDeleteForm;
+                        pendingDeleteForm = null;
+                        modal.hidden = true;
+                        formToSubmit.submit();
+                    }
+                });
+
+                modal.addEventListener("click", function (event) {
+                    if (event.target === modal) closeModal();
+                });
+
+                document.addEventListener("keydown", function (event) {
+                    if (event.key === "Escape" && !modal.hidden) {
+                        closeModal();
+                    }
+                });
+            }
+        })();
+    </script>
+
+    {% block extra_scripts %}{% endblock %}
+</body>
+
+</html>

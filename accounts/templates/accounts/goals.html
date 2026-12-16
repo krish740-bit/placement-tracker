@@ -1,129 +1,72 @@
-<!DOCTYPE html>
-<html>
+{% extends "accounts/base.html" %}
 
-<head>
+{% block title %}Goals - Placement Tracker{% endblock %}
 
-    <title>Goals</title>
+{% block breadcrumbs %}
+<nav class="breadcrumbs" aria-label="Breadcrumb">
+    <a href="{% url 'dashboard' %}">Dashboard</a>
+    <span class="breadcrumb-sep">/</span>
+    <span class="breadcrumb-current">Goals</span>
+</nav>
+{% endblock %}
 
-</head>
-
-<body>
-
-    <h1>Goals</h1>
-
-    {% if messages %}
-    <ul class="messages">
-        {% for message in messages %}
-        <li>{{ message }}</li>
-        {% endfor %}
-    </ul>
-    {% endif %}
-
-    <a href="{% url 'add_goal' %}">
-        Add Goal
-    </a>
-
-    <hr>
-
-
-    {% if goal_data %}
-
-    {% for item in goal_data %}
-
-    <form method="POST" action="{% url 'delete_goal' item.goal.id %}">
-
-        {% csrf_token %}
-
-        <button type="submit">
-            Delete
-        </button>
-
-    </form>
-
-    <a href="{% url 'edit_goal' item.goal.id %}">
-        Edit
-    </a>
-
+{% block content %}
+<div class="page-header">
     <div>
+        <h1 class="page-title">Placement Goals</h1>
+        <p class="page-subtitle">Track target completion across subjects, topics, or your entire question bank.</p>
+    </div>
+    <div class="header-actions">
+        <a href="{% url 'add_goal' %}" class="btn btn-primary">Add Goal</a>
+    </div>
+</div>
 
-        <h3>
-            {{ item.goal.title }}
-        </h3>
-
-
-        {% if item.goal.topic %}
-
-        <p>
-            {{ item.goal.topic.subject.name }}
-            →
-            {{ item.goal.topic.name }}
-        </p>
-
-        {% elif item.goal.subject %}
-
-        <p>
-            {{ item.goal.subject.name }}
-        </p>
-
-        {% else %}
-
-        <p>
-            General Goal
-        </p>
-
-        {% endif %}
-
-
-        <p>
-            Progress:
-            {{ item.completed }}
-            /
-            {{ item.target }}
-            —
-            {{ item.progress|floatformat:0 }}%
-        </p>
-
-
-        <div style="
-                    width: 300px;
-                    height: 10px;
-                    background: #ddd;
-                ">
-
-            <div style="
-                        width: {{ item.progress }}%;
-                        height: 10px;
-                        background: #777;
-                    ">
+{% if goal_data %}
+<div class="cards-grid">
+    {% for item in goal_data %}
+    <article class="card card-interactive">
+        <div class="subject-card-top">
+            <div>
+                <h2 style="font-size: 1.05rem;">{{ item.goal.title }}</h2>
+                <p class="kpi-meta" style="margin-top: 4px;">
+                    {% if item.goal.topic %}
+                    {{ item.goal.topic.subject.name }} &rarr; {{ item.goal.topic.name }}
+                    {% elif item.goal.subject %}
+                    {{ item.goal.subject.name }}
+                    {% else %}
+                    General Goal
+                    {% endif %}
+                </p>
             </div>
-
+            <span class="badge {% if item.progress >= 100 %}badge-solved{% else %}badge-primary{% endif %}">
+                {{ item.progress|floatformat:0 }}%
+            </span>
         </div>
 
-    </div>
+        <p class="kpi-meta" style="margin-bottom: 10px;">
+            Progress: {{ item.completed }} / {{ item.target }} solved
+        </p>
 
-    <hr>
+        <div class="progress-track" aria-hidden="true">
+            <div class="progress-fill {% if item.progress >= 100 %}progress-success{% endif %}" style="width: {{ item.progress }}%;"></div>
+        </div>
 
+        <div class="card-footer-actions">
+            <a href="{% url 'edit_goal' item.goal.id %}" class="btn btn-outline btn-sm">Edit</a>
+            <form method="POST" action="{% url 'delete_goal' item.goal.id %}" class="inline-form js-confirm-delete" data-confirm-message="Delete goal '{{ item.goal.title }}'?">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+            </form>
+        </div>
+    </article>
     {% endfor %}
-
-
-    {% else %}
-
-    <p>
-        No goals created yet.
-    </p>
-
-    {% endif %}
-
-
-    <br>
-
-    <a href="{% url 'dashboard' %}">
-        Back to Dashboard
-    </a>
-
-    {% include "accounts/ai_bar.html" %}
-
-
-</body>
-
-</html>
+</div>
+{% else %}
+<div class="empty-state">
+    <div class="empty-state-icon" aria-hidden="true">&#127919;</div>
+    <h3>No goals created yet</h3>
+    <p>Set measurable target counts for a subject, topic, or overall placement preparation.</p>
+    <a href="{% url 'add_goal' %}" class="btn btn-primary">Create Your First Goal</a>
+</div>
+{% endif %}
+{% endblock %}

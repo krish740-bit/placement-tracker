@@ -5,53 +5,60 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
     <title>Register - Placement Tracker</title>
-
     <link rel="stylesheet" href="{% static 'accounts/style.css' %}">
 </head>
 
-<body>
+<body class="auth-page">
 
-    <main>
+    <main class="auth-card">
+        <div class="auth-brand">
+            <span class="brand-mark" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                    <polyline points="22 4 12 14.01 9 11.01"></polyline>
+                </svg>
+            </span>
+            <span>Placement Tracker</span>
+        </div>
 
-        <section class="auth-card">
+        <h1>Create Your Account</h1>
+        <p class="auth-subtitle">Organize DSA prep, revision queues, notes, and goals.</p>
 
-            <h1>Create Your Account</h1>
+        {% if error %}
+        <p class="form-error">{{ error }}</p>
+        {% endif %}
 
-            <p>Start tracking your placement preparation in one place.</p>
+        <form method="POST" class="form-stack">
+            {% csrf_token %}
 
-            {% if error %}
-                <p class="form-error">{{ error }}</p>
-            {% endif %}
+            <div class="form-group">
+                <label for="name" class="form-label">Name</label>
+                <input type="text" id="name" name="name" class="form-control" value="{{ name|default:'' }}" placeholder="Your full name" required>
+            </div>
 
-            <form method="POST">
+            <div class="form-group">
+                <label for="email" class="form-label">Email</label>
+                <input type="email" id="email" name="email" class="form-control" value="{{ email|default:'' }}" placeholder="you@example.com" required>
+            </div>
 
-                {% csrf_token %}
+            <div class="form-group">
+                <label for="password" class="form-label">Password</label>
+                <input type="password" id="password" name="password" class="form-control" placeholder="At least 8 characters" minlength="8" required>
+            </div>
 
-                <label for="name">Name</label>
-                <input type="text" id="name" name="name" value="{{ name|default:'' }}" required>
+            <div class="form-group">
+                <label for="confirm-password" class="form-label">Confirm Password</label>
+                <input type="password" id="confirm-password" name="confirm-password" class="form-control" placeholder="Re-enter password" minlength="8" required>
+            </div>
 
-                <label for="email">Email</label>
-                <input type="email" id="email" name="email" value="{{ email|default:'' }}" required>
+            <button type="submit" class="btn btn-primary btn-block">Create Account</button>
+        </form>
 
-                <label for="password">Password</label>
-                <input type="password" id="password" name="password" minlength="8" required>
-
-                <label for="confirm-password">Confirm Password</label>
-                <input type="password" id="confirm-password" name="confirm-password" minlength="8" required>
-
-                <button type="submit">Create Account</button>
-
-            </form>
-
-            <p>
-                Already have an account?
-                <a href="{% url 'login' %}">Login</a>
-            </p>
-
-        </section>
-
+        <p class="auth-footer">
+            Already have an account?
+            <a href="{% url 'login' %}">Login</a>
+        </p>
     </main>
 
 </body>

@@ -9,15 +9,18 @@
     <link rel="stylesheet" href="{% static 'accounts/style.css' %}">
 </head>
 
-<body>
-    <main>
-        <section class="auth-card">
-            <h1>500 - Something Went Wrong</h1>
-            <p>An unexpected server error occurred. Please try again in a moment.</p>
-            <p>
-                <a href="/dashboard/">Return to Dashboard</a>
-            </p>
-        </section>
+<body class="auth-page">
+    <main class="auth-card" style="text-align: center;">
+        <div class="auth-brand">
+            <span class="brand-mark" aria-hidden="true">500</span>
+            <span>Placement Tracker</span>
+        </div>
+        <h1>500 - Something Went Wrong</h1>
+        <p class="auth-subtitle">An unexpected server error occurred. Please try again in a moment.</p>
+        <div class="form-actions" style="justify-content: center;">
+            <a href="/dashboard/" class="btn btn-primary">Return to Dashboard</a>
+            <a href="/login/" class="btn btn-outline">Login</a>
+        </div>
     </main>
 </body>
 

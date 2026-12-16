@@ -1,110 +1,91 @@
-<!DOCTYPE html>
-<html>
+{% extends "accounts/base.html" %}
 
-<head>
-    <title>Add Goal</title>
-</head>
+{% block title %}Add Goal - Placement Tracker{% endblock %}
 
-<body>
+{% block breadcrumbs %}
+<nav class="breadcrumbs" aria-label="Breadcrumb">
+    <a href="{% url 'dashboard' %}">Dashboard</a>
+    <span class="breadcrumb-sep">/</span>
+    <a href="{% url 'goals' %}">Goals</a>
+    <span class="breadcrumb-sep">/</span>
+    <span class="breadcrumb-current">Add Goal</span>
+</nav>
+{% endblock %}
 
-    <h1>Add Goal</h1>
+{% block content %}
+<div class="card form-card">
+    <div class="page-header" style="margin-bottom: 18px;">
+        <div>
+            <h1 class="page-title" style="font-size: 1.45rem;">Create Goal</h1>
+            <p class="page-subtitle">Define a solved-question milestone for your prep.</p>
+        </div>
+    </div>
 
     {% if error %}
-    <p>{{ error }}</p>
+    <p class="form-error">{{ error }}</p>
     {% endif %}
 
-    <form method="POST">
-
+    <form method="POST" class="form-stack">
         {% csrf_token %}
 
-        <input type="text" name="title" placeholder="Goal title" value="{{ form_title|default:'' }}" maxlength="200" required>
+        <div class="form-group">
+            <label for="goal-title" class="form-label">Goal Title</label>
+            <input type="text" id="goal-title" name="title" class="form-control" placeholder="e.g., Solve 25 Graph Problems" value="{{ form_title|default:'' }}" maxlength="200" required>
+        </div>
 
-        <br><br>
+        <div class="form-group">
+            <label for="goal-target" class="form-label">Target Solved Questions</label>
+            <input type="number" id="goal-target" name="target" class="form-control" min="1" placeholder="Target" value="{{ form_target|default:'' }}" required>
+        </div>
 
-        <input type="number" name="target" min="1" placeholder="Target" value="{{ form_target|default:'' }}" required>
+        <div class="form-group">
+            <label for="subject" class="form-label">Subject (optional)</label>
+            <select name="subject" id="subject" class="form-select">
+                <option value="">Select Subject</option>
+                {% for subject in subjects %}
+                <option value="{{ subject.id }}">{{ subject.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
 
-        <br><br>
+        <div class="form-group">
+            <label for="topic" class="form-label">Topic (optional)</label>
+            <select name="topic" id="topic" class="form-select">
+                <option value="">Select Topic</option>
+            </select>
+        </div>
 
-        <select name="subject" id="subject">
-
-            <option value="">
-                Select Subject
-            </option>
-
-            {% for subject in subjects %}
-
-            <option value="{{ subject.id }}">
-                {{ subject.name }}
-            </option>
-
-            {% endfor %}
-
-        </select>
-
-        <br><br>
-
-        <select name="topic" id="topic">
-
-            <option value="">
-                Select Topic
-            </option>
-
-        </select>
-
-        <br><br>
-
-        <button type="submit">
-            Create Goal
-        </button>
-
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Create Goal</button>
+            <a href="{% url 'goals' %}" class="btn btn-outline">Cancel</a>
+        </div>
     </form>
+</div>
+{% endblock %}
 
-    <br>
+{% block extra_scripts %}
+<script>
+    const subjectSelect = document.getElementById("subject");
+    const topicSelect = document.getElementById("topic");
 
-    <a href="{% url 'goals' %}">
-        Back to Goals
-    </a>
+    subjectSelect.addEventListener("change", function () {
+        const subjectId = this.value;
+        topicSelect.innerHTML = '<option value="">Select Topic</option>';
 
-    <script>
+        if (!subjectId) {
+            return;
+        }
 
-        const subjectSelect = document.getElementById("subject");
-        const topicSelect = document.getElementById("topic");
-
-        subjectSelect.addEventListener("change", function () {
-
-            const subjectId = this.value;
-
-            topicSelect.innerHTML =
-                '<option value="">Select Topic</option>';
-
-            if (!subjectId) {
-                return;
-            }
-
-            fetch(`/subjects/${subjectId}/topics/`)
-                .then(response => response.json())
-                .then(data => {
-
-                    data.topics.forEach(topic => {
-
-                        const option =
-                            document.createElement("option");
-
-                        option.value = topic.id;
-                        option.textContent = topic.name;
-
-                        topicSelect.appendChild(option);
-
-                    });
-
+        fetch(`/subjects/${subjectId}/topics/`)
+            .then(response => response.json())
+            .then(data => {
+                data.topics.forEach(topic => {
+                    const option = document.createElement("option");
+                    option.value = topic.id;
+                    option.textContent = topic.name;
+                    topicSelect.appendChild(option);
                 });
-
-        });
-
-    </script>
-
-    {% include "accounts/ai_bar.html" %}
-
-</body>
-
-</html>
+            });
+    });
+</script>
+{% endblock %}
