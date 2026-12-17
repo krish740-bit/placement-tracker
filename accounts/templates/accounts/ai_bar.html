@@ -6,48 +6,120 @@
         <span>AI Study Coach</span>
     </button>
 
-    <section id="ai-bar" aria-label="AI Study Coach" hidden>
-        <div id="ai-header">
-            <div class="ai-header-title">
-                <span class="ai-dot" aria-hidden="true"></span>
-                <div>
-                    <strong>AI Study Coach</strong>
-                    <span class="ai-header-sub">Context-aware assistant</span>
+    <section id="ai-bar" class="ai-drawer" aria-label="AI Study Coach" hidden>
+        <div class="ai-resize-handle ai-resize-n" data-resize="n" aria-hidden="true"></div>
+        <div class="ai-resize-handle ai-resize-s" data-resize="s" aria-hidden="true"></div>
+        <div class="ai-resize-handle ai-resize-e" data-resize="e" aria-hidden="true"></div>
+        <div class="ai-resize-handle ai-resize-w" data-resize="w" aria-hidden="true"></div>
+        <div class="ai-resize-handle ai-resize-ne" data-resize="ne" aria-hidden="true"></div>
+        <div class="ai-resize-handle ai-resize-nw" data-resize="nw" aria-hidden="true"></div>
+        <div class="ai-resize-handle ai-resize-se" data-resize="se" aria-hidden="true"></div>
+        <div class="ai-resize-handle ai-resize-sw" data-resize="sw" aria-hidden="true"></div>
+
+        <div class="ai-shell">
+            <div class="ai-sidebar-backdrop" id="ai-sidebar-backdrop" hidden></div>
+
+            <aside class="ai-sidebar" id="ai-sidebar" aria-label="Workspace navigation">
+                <div class="ai-sidebar-top">
+                    <button type="button" id="ai-new-chat-btn">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <line x1="12" y1="5" x2="12" y2="19"></line>
+                            <line x1="5" y1="12" x2="19" y2="12"></line>
+                        </svg>
+                        <span>New Chat</span>
+                    </button>
+                    <button type="button" id="ai-sidebar-close-btn" class="ai-sidebar-close-btn" aria-label="Close workspace sidebar">
+                        &times;
+                    </button>
                 </div>
-            </div>
 
-            <div class="ai-header-actions">
-                <button type="button" id="ai-clear-btn" class="ai-icon-btn" title="Clear conversation">
-                    Clear Chat
-                </button>
-                <button type="button" id="ai-close-btn" class="ai-icon-btn ai-close-icon" aria-label="Close AI assistant">
-                    &times;
-                </button>
-            </div>
-        </div>
+                <div class="ai-sidebar-scroll">
+                    <section class="ai-sidebar-section" id="ai-sidebar-pulse" aria-label="Dashboard Pulse"></section>
+                    <section class="ai-sidebar-section" id="ai-sidebar-subjects" aria-label="Subjects and Topics"></section>
+                    <section class="ai-sidebar-section" id="ai-sidebar-history" aria-label="Previous Chats"></section>
+                </div>
+            </aside>
 
-        <div id="ai-messages"></div>
+            <div class="ai-main">
+                <div id="ai-header">
+                    <div class="ai-header-title">
+                        <button
+                            type="button"
+                            id="ai-sidebar-toggle-btn"
+                            class="ai-icon-btn ai-sidebar-toggle-btn"
+                            aria-label="Toggle workspace sidebar"
+                            aria-expanded="false"
+                            aria-controls="ai-sidebar"
+                            title="Toggle workspace sidebar"
+                        >
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <line x1="3" y1="6" x2="21" y2="6"></line>
+                                <line x1="3" y1="12" x2="21" y2="12"></line>
+                                <line x1="3" y1="18" x2="21" y2="18"></line>
+                            </svg>
+                        </button>
+                        <span class="ai-dot" aria-hidden="true"></span>
+                        <div>
+                            <strong>AI Study Coach</strong>
+                            <span class="ai-header-sub">Context-aware assistant</span>
+                        </div>
+                    </div>
 
-        <div id="ai-starter-chips" aria-label="Quick prompts">
-            <button type="button" class="ai-chip" data-prompt="What should I revise today?">
-                What should I revise today?
-            </button>
-            <button type="button" class="ai-chip" data-prompt="Show my weak topics">
-                Show my weak topics
-            </button>
-            <button type="button" class="ai-chip" data-prompt="Summarize my progress">
-                Summarize my progress
-            </button>
-        </div>
+                    <div class="ai-header-actions">
+                        <button type="button" id="ai-clear-btn" class="ai-icon-btn" title="Clear conversation">
+                            Clear Chat
+                        </button>
+                        <button
+                            type="button"
+                            id="ai-expand-btn"
+                            class="ai-icon-btn ai-expand-icon"
+                            aria-label="Expand AI Study Coach to full screen"
+                            aria-pressed="false"
+                            title="Expand full screen"
+                        >
+                            <svg class="ai-icon-expand" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <polyline points="15 3 21 3 21 9"></polyline>
+                                <polyline points="9 21 3 21 3 15"></polyline>
+                                <line x1="21" y1="3" x2="14" y2="10"></line>
+                                <line x1="3" y1="21" x2="10" y2="14"></line>
+                            </svg>
+                            <svg class="ai-icon-shrink" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+                                <polyline points="4 14 10 14 10 20"></polyline>
+                                <polyline points="20 10 14 10 14 4"></polyline>
+                                <line x1="14" y1="10" x2="21" y2="3"></line>
+                                <line x1="3" y1="21" x2="10" y2="14"></line>
+                            </svg>
+                        </button>
+                        <button type="button" id="ai-close-btn" class="ai-icon-btn ai-close-icon" aria-label="Close AI assistant">
+                            &times;
+                        </button>
+                    </div>
+                </div>
 
-        <div id="ai-input-wrap">
-            <div id="ai-input-area">
-                {% csrf_token %}
-                <input type="text" id="ai-input" maxlength="1000" placeholder="Ask about your progress, revision, or goals...">
-                <button id="ai-send-btn" type="button">Ask</button>
-            </div>
-            <div id="ai-input-meta">
-                <span id="ai-char-counter">0 / 1000</span>
+                <div id="ai-messages"></div>
+
+                <div id="ai-starter-chips" aria-label="Quick prompts">
+                    <button type="button" class="ai-chip" data-prompt="What should I revise today?">
+                        What should I revise today?
+                    </button>
+                    <button type="button" class="ai-chip" data-prompt="Show my weak topics">
+                        Show my weak topics
+                    </button>
+                    <button type="button" class="ai-chip" data-prompt="Summarize my progress">
+                        Summarize my progress
+                    </button>
+                </div>
+
+                <div id="ai-input-wrap">
+                    <div id="ai-input-area">
+                        {% csrf_token %}
+                        <input type="text" id="ai-input" maxlength="1000" placeholder="Ask about your progress, revision, or goals...">
+                        <button id="ai-send-btn" type="button">Ask</button>
+                    </div>
+                    <div id="ai-input-meta">
+                        <span id="ai-char-counter">0 / 1000</span>
+                    </div>
+                </div>
             </div>
         </div>
     </section>
@@ -89,14 +161,14 @@
         right: 22px;
         bottom: 22px;
         width: 400px;
-        max-width: calc(100vw - 24px);
-        height: 520px;
-        max-height: 75vh;
+        max-width: calc(100vw - 16px);
+        height: min(520px, 75vh);
+        max-height: calc(100vh - 16px);
         background: #ffffff;
         border: 1px solid #e2e8f0;
         border-radius: 14px;
         box-shadow: 0 18px 44px rgba(15, 23, 42, 0.18);
-        z-index: 9999;
+        z-index: 1100;
         display: flex;
         flex-direction: column;
         overflow: hidden;
@@ -104,6 +176,22 @@
 
     #ai-bar[hidden] {
         display: none;
+    }
+
+    #ai-bar.ai-drawer--expanded {
+        position: fixed;
+        inset: 0;
+        left: 0 !important;
+        top: 0 !important;
+        right: 0 !important;
+        bottom: 0 !important;
+        width: 100vw !important;
+        height: 100vh !important;
+        max-width: none;
+        max-height: none;
+        border-radius: 0;
+        border: none;
+        z-index: 1200;
     }
 
     #ai-header {
@@ -115,6 +203,18 @@
         background: linear-gradient(135deg, #4f46e5, #6366f1);
         color: #ffffff;
         flex-shrink: 0;
+        cursor: grab;
+        touch-action: none;
+        user-select: none;
+    }
+
+    #ai-header.is-dragging {
+        cursor: grabbing;
+    }
+
+    #ai-bar.ai-drawer--expanded #ai-header {
+        cursor: default;
+        padding: 12px 20px;
     }
 
     .ai-header-title {
@@ -152,6 +252,9 @@
     }
 
     .ai-icon-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
         background: rgba(255, 255, 255, 0.16);
         border: 1px solid rgba(255, 255, 255, 0.25);
         color: #ffffff;
@@ -168,10 +271,533 @@
         background: rgba(255, 255, 255, 0.26);
     }
 
+    .ai-icon-btn svg[hidden] {
+        display: none;
+    }
+
+    .ai-expand-icon {
+        padding: 5px 7px;
+        line-height: 1;
+    }
+
     .ai-close-icon {
         font-size: 1.05rem;
         line-height: 1;
         padding: 3px 8px;
+    }
+
+    .ai-resize-handle {
+        position: absolute;
+        z-index: 5;
+        touch-action: none;
+        user-select: none;
+    }
+
+    #ai-bar.ai-drawer--expanded .ai-resize-handle {
+        display: none;
+    }
+
+    .ai-resize-n {
+        top: 0;
+        left: 10px;
+        right: 10px;
+        height: 6px;
+        cursor: ns-resize;
+    }
+
+    .ai-resize-s {
+        bottom: 0;
+        left: 10px;
+        right: 10px;
+        height: 6px;
+        cursor: ns-resize;
+    }
+
+    .ai-resize-e {
+        top: 10px;
+        bottom: 10px;
+        right: 0;
+        width: 6px;
+        cursor: ew-resize;
+    }
+
+    .ai-resize-w {
+        top: 10px;
+        bottom: 10px;
+        left: 0;
+        width: 6px;
+        cursor: ew-resize;
+    }
+
+    .ai-resize-nw,
+    .ai-resize-ne,
+    .ai-resize-se,
+    .ai-resize-sw {
+        width: 12px;
+        height: 12px;
+        z-index: 6;
+    }
+
+    .ai-resize-nw {
+        top: 0;
+        left: 0;
+        cursor: nwse-resize;
+    }
+
+    .ai-resize-ne {
+        top: 0;
+        right: 0;
+        cursor: nesw-resize;
+    }
+
+    .ai-resize-se {
+        bottom: 0;
+        right: 0;
+        cursor: nwse-resize;
+    }
+
+    .ai-resize-sw {
+        bottom: 0;
+        left: 0;
+        cursor: nesw-resize;
+    }
+
+    .ai-shell {
+        display: flex;
+        flex-direction: row;
+        flex: 1 1 auto;
+        min-height: 0;
+        min-width: 0;
+        position: relative;
+    }
+
+    .ai-sidebar {
+        display: none;
+    }
+
+    .ai-sidebar-backdrop {
+        display: none;
+    }
+
+    .ai-main {
+        display: flex;
+        flex-direction: column;
+        flex: 1 1 auto;
+        min-width: 0;
+        min-height: 0;
+    }
+
+    #ai-bar.ai-drawer--expanded .ai-sidebar {
+        display: flex;
+        flex-direction: column;
+        width: 280px;
+        flex-shrink: 0;
+        min-height: 0;
+        background: #f8fafc;
+        border-right: 1px solid #e2e8f0;
+    }
+
+    .ai-sidebar-top {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 12px;
+        border-bottom: 1px solid #e2e8f0;
+        background: #ffffff;
+        flex-shrink: 0;
+    }
+
+    #ai-new-chat-btn {
+        flex: 1;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        padding: 9px 12px;
+        border: none;
+        border-radius: 8px;
+        background: linear-gradient(135deg, #4f46e5, #6366f1);
+        color: #ffffff;
+        font-family: inherit;
+        font-size: 0.85rem;
+        font-weight: 600;
+        cursor: pointer;
+        box-shadow: 0 2px 6px rgba(79, 70, 229, 0.22);
+        transition: opacity 0.15s ease;
+    }
+
+    #ai-new-chat-btn:hover {
+        opacity: 0.94;
+    }
+
+    .ai-sidebar-close-btn {
+        display: none;
+        align-items: center;
+        justify-content: center;
+        width: 34px;
+        height: 34px;
+        border-radius: 8px;
+        border: 1px solid #cbd5e1;
+        background: #ffffff;
+        color: #334155;
+        font-size: 1.15rem;
+        line-height: 1;
+        cursor: pointer;
+        flex-shrink: 0;
+    }
+
+    .ai-sidebar-scroll {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        padding: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+    }
+
+    .ai-sidebar-section {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .ai-sidebar-heading-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+    }
+
+    .ai-sidebar-heading {
+        font-size: 0.72rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: #64748b;
+        margin: 0;
+    }
+
+    .ai-sidebar-muted {
+        font-size: 0.8rem;
+        color: #64748b;
+        margin: 0;
+        padding: 6px 2px;
+    }
+
+    .ai-pulse-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        padding: 11px;
+        display: flex;
+        flex-direction: column;
+        gap: 9px;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+
+    .ai-pulse-link {
+        font-size: 0.74rem;
+        font-weight: 600;
+        color: #4f46e5;
+        text-decoration: none;
+    }
+
+    .ai-pulse-link:hover {
+        text-decoration: underline;
+    }
+
+    .ai-pulse-progress-meta {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+    }
+
+    .ai-pulse-pct {
+        font-size: 1.05rem;
+        font-weight: 700;
+        color: #0f172a;
+    }
+
+    .ai-pulse-fraction {
+        font-size: 0.75rem;
+        color: #64748b;
+    }
+
+    .ai-pulse-bar-track {
+        width: 100%;
+        height: 6px;
+        border-radius: 9999px;
+        background: #e2e8f0;
+        overflow: hidden;
+    }
+
+    .ai-pulse-bar-fill {
+        height: 100%;
+        border-radius: 9999px;
+        background: linear-gradient(90deg, #4f46e5, #6366f1);
+        transition: width 0.2s ease;
+    }
+
+    .ai-pulse-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 7px;
+    }
+
+    .ai-pulse-stat {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding: 8px;
+        border-radius: 8px;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        text-decoration: none;
+        transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .ai-pulse-stat:hover {
+        background: #eef2ff;
+        border-color: #c7d2fe;
+    }
+
+    .ai-pulse-stat-val {
+        font-size: 0.98rem;
+        font-weight: 700;
+        color: #0f172a;
+    }
+
+    .ai-pulse-stat-lbl {
+        font-size: 0.72rem;
+        font-weight: 600;
+        color: #475569;
+    }
+
+    .ai-subject-list {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    .ai-subject-item {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 9px;
+        overflow: hidden;
+    }
+
+    .ai-subject-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 4px;
+        padding: 4px 6px;
+    }
+
+    .ai-subject-toggle {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        padding: 5px 4px;
+        border: none;
+        background: transparent;
+        font-family: inherit;
+        font-size: 0.82rem;
+        font-weight: 600;
+        color: #0f172a;
+        cursor: pointer;
+        text-align: left;
+    }
+
+    .ai-subject-name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .ai-subject-meta {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        flex-shrink: 0;
+        font-size: 0.72rem;
+        font-weight: 600;
+        color: #64748b;
+    }
+
+    .ai-subject-chevron {
+        transition: transform 0.15s ease;
+    }
+
+    .ai-subject-item.is-open .ai-subject-chevron {
+        transform: rotate(90deg);
+    }
+
+    .ai-subject-topics {
+        display: none;
+        flex-direction: column;
+        gap: 4px;
+        padding: 6px 8px 8px;
+        border-top: 1px solid #f1f5f9;
+        background: #f8fafc;
+    }
+
+    .ai-subject-item.is-open .ai-subject-topics {
+        display: flex;
+    }
+
+    .ai-topic-row {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        padding: 6px 7px;
+        border-radius: 7px;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+    }
+
+    .ai-topic-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+    }
+
+    .ai-topic-name {
+        font-size: 0.79rem;
+        font-weight: 600;
+        color: #1e293b;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .ai-topic-count {
+        font-size: 0.71rem;
+        color: #64748b;
+        flex-shrink: 0;
+    }
+
+    .ai-topic-actions {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+    }
+
+    .ai-topic-ask-btn {
+        padding: 3px 8px;
+        border-radius: 6px;
+        border: 1px solid #c7d2fe;
+        background: #eef2ff;
+        color: #4338ca;
+        font-family: inherit;
+        font-size: 0.72rem;
+        font-weight: 600;
+        cursor: pointer;
+    }
+
+    .ai-topic-ask-btn:hover {
+        background: #e0e7ff;
+    }
+
+    .ai-ext-link {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 4px;
+        border-radius: 6px;
+        color: #64748b;
+        text-decoration: none;
+        flex-shrink: 0;
+    }
+
+    .ai-ext-link:hover {
+        color: #4f46e5;
+        background: #eef2ff;
+    }
+
+    .ai-history-list {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+    }
+
+    .ai-thread-row {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        border-radius: 8px;
+        border: 1px solid transparent;
+        padding: 2px 4px;
+    }
+
+    .ai-thread-row:hover {
+        background: #ffffff;
+        border-color: #e2e8f0;
+    }
+
+    .ai-thread-row.is-active {
+        background: #eef2ff;
+        border-color: #c7d2fe;
+    }
+
+    .ai-thread-select-btn {
+        flex: 1;
+        min-width: 0;
+        padding: 6px 5px;
+        border: none;
+        background: transparent;
+        font-family: inherit;
+        font-size: 0.8rem;
+        font-weight: 500;
+        color: #1e293b;
+        text-align: left;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        cursor: pointer;
+    }
+
+    .ai-thread-row.is-active .ai-thread-select-btn {
+        color: #4338ca;
+        font-weight: 600;
+    }
+
+    .ai-thread-del-btn {
+        border: none;
+        background: transparent;
+        color: #64748b;
+        border-radius: 5px;
+        width: 24px;
+        height: 24px;
+        font-size: 0.95rem;
+        line-height: 1;
+        cursor: pointer;
+        flex-shrink: 0;
+    }
+
+    .ai-thread-del-btn:hover {
+        background: #fee2e2;
+        color: #be123c;
+    }
+
+    .ai-sidebar-toggle-btn {
+        display: none;
+        padding: 5px 7px;
+        line-height: 1;
+    }
+
+    #ai-bar.ai-drawer--expanded #ai-messages,
+    #ai-bar.ai-drawer--expanded #ai-starter-chips,
+    #ai-bar.ai-drawer--expanded #ai-input-wrap {
+        padding-left: max(20px, calc((100% - 900px) / 2));
+        padding-right: max(20px, calc((100% - 900px) / 2));
     }
 
     #ai-messages {
@@ -347,7 +973,41 @@
         font-weight: 700;
     }
 
-    @media (max-width: 600px) {
+    @media (max-width: 860px) {
+        #ai-bar.ai-drawer--expanded .ai-sidebar-toggle-btn {
+            display: inline-flex;
+        }
+
+        #ai-bar.ai-drawer--expanded .ai-sidebar-close-btn {
+            display: inline-flex;
+        }
+
+        #ai-bar.ai-drawer--expanded .ai-sidebar {
+            position: absolute;
+            left: 0;
+            top: 0;
+            bottom: 0;
+            width: min(290px, 84vw);
+            z-index: 20;
+            transform: translateX(-100%);
+            transition: transform 0.2s ease;
+            box-shadow: 0 18px 40px rgba(15, 23, 42, 0.22);
+        }
+
+        #ai-bar.ai-drawer--expanded.ai-sidebar-open .ai-sidebar {
+            transform: translateX(0);
+        }
+
+        #ai-bar.ai-drawer--expanded.ai-sidebar-open .ai-sidebar-backdrop:not([hidden]) {
+            display: block;
+            position: absolute;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.36);
+            z-index: 15;
+        }
+    }
+
+    @media (max-width: 640px) {
         #ai-launcher-btn {
             right: 14px;
             bottom: 14px;
@@ -355,14 +1015,23 @@
             font-size: 0.86rem;
         }
 
-        #ai-bar {
-            right: 12px;
-            left: 12px;
-            bottom: 12px;
-            width: auto;
+        #ai-bar:not(.ai-drawer--expanded) {
+            right: 12px !important;
+            left: 12px !important;
+            top: auto !important;
+            bottom: 12px !important;
+            width: auto !important;
             max-width: none;
-            height: 70vh;
+            height: 70vh !important;
             max-height: 78vh;
+        }
+
+        #ai-header {
+            cursor: default;
+        }
+
+        .ai-resize-handle {
+            display: none;
         }
     }
 </style>
@@ -374,31 +1043,221 @@
         "placementTrackerAIPendingAction_{{ request.user.id }}";
     const AI_DRAWER_KEY =
         "placementTrackerAIDrawerOpen_{{ request.user.id }}";
+    const AI_LAYOUT_KEY =
+        "pt_ai_drawer_layout_{{ request.user.id }}";
+    const AI_THREADS_KEY =
+        "pt_ai_threads_{{ request.user.id }}";
+    const AI_ACTIVE_THREAD_KEY =
+        "pt_ai_active_thread_{{ request.user.id }}";
+    const AI_MAX_THREADS = 20;
 
     let aiConversation = [];
+    let aiThreads = [];
+    let activeThreadId = null;
 
-    try {
-        const savedConversation = sessionStorage.getItem(AI_STORAGE_KEY);
-        aiConversation = savedConversation
-            ? JSON.parse(savedConversation)
-            : [];
+    function formatThreadTitle(text) {
+        if (!text || typeof text !== "string") return "New chat";
+        const compact = text.trim().replace(/\s+/g, " ");
+        if (!compact) return "New chat";
+        if (compact.length <= 36) return compact;
+        return compact.slice(0, 35).trimEnd() + "…";
+    }
 
-        if (!Array.isArray(aiConversation)) {
-            aiConversation = [];
+    function deriveThreadTitle(messages) {
+        if (!Array.isArray(messages)) return "Study Coach Chat";
+        for (let i = 0; i < messages.length; i += 1) {
+            const msg = messages[i];
+            if (msg && msg.role === "user" && typeof msg.content === "string" && msg.content.trim()) {
+                return formatThreadTitle(msg.content);
+            }
         }
-    } catch (error) {
-        aiConversation = [];
+        return "Study Coach Chat";
+    }
+
+    function sanitizeMessages(rawMessages) {
+        if (!Array.isArray(rawMessages)) return [];
+        return rawMessages
+            .filter(function (item) {
+                return (
+                    item &&
+                    typeof item === "object" &&
+                    (item.role === "user" || item.role === "assistant") &&
+                    typeof item.content === "string"
+                );
+            })
+            .slice(-30);
+    }
+
+    function saveThreadsState() {
+        try {
+            sessionStorage.setItem(
+                AI_THREADS_KEY,
+                JSON.stringify(aiThreads.slice(0, AI_MAX_THREADS))
+            );
+            if (activeThreadId) {
+                sessionStorage.setItem(AI_ACTIVE_THREAD_KEY, activeThreadId);
+            } else {
+                sessionStorage.removeItem(AI_ACTIVE_THREAD_KEY);
+            }
+        } catch (e) {
+            console.warn("Could not save AI thread history.");
+        }
+    }
+
+    function initThreadAndConversationState() {
+        let loadedThreads = [];
+        try {
+            const rawThreads = sessionStorage.getItem(AI_THREADS_KEY);
+            const parsedThreads = rawThreads ? JSON.parse(rawThreads) : [];
+            if (Array.isArray(parsedThreads)) {
+                loadedThreads = parsedThreads
+                    .filter(function (t) {
+                        return t && typeof t === "object" && typeof t.id === "string";
+                    })
+                    .slice(0, AI_MAX_THREADS)
+                    .map(function (t) {
+                        return {
+                            id: t.id,
+                            title: typeof t.title === "string" ? t.title : deriveThreadTitle(t.messages),
+                            messages: sanitizeMessages(t.messages),
+                            pendingAction: (
+                                t.pendingAction &&
+                                typeof t.pendingAction === "object" &&
+                                t.pendingAction.status === "pending"
+                            ) ? t.pendingAction : null,
+                            updatedAt: typeof t.updatedAt === "number" ? t.updatedAt : Date.now()
+                        };
+                    });
+            }
+        } catch (e) {
+            loadedThreads = [];
+        }
+
+        let savedActiveId = null;
+        try {
+            savedActiveId = sessionStorage.getItem(AI_ACTIVE_THREAD_KEY);
+        } catch (e) {
+            savedActiveId = null;
+        }
+
+        let legacyMessages = [];
+        try {
+            const savedConversation = sessionStorage.getItem(AI_STORAGE_KEY);
+            const parsedConv = savedConversation ? JSON.parse(savedConversation) : [];
+            legacyMessages = sanitizeMessages(parsedConv);
+        } catch (e) {
+            legacyMessages = [];
+        }
+
+        let legacyPending = null;
+        try {
+            const savedPending = sessionStorage.getItem(AI_PENDING_ACTION_KEY);
+            const parsedPending = savedPending ? JSON.parse(savedPending) : null;
+            if (parsedPending && typeof parsedPending === "object" && parsedPending.status === "pending") {
+                legacyPending = parsedPending;
+            }
+        } catch (e) {
+            legacyPending = null;
+        }
+
+        if (loadedThreads.length === 0 && legacyMessages.length > 0) {
+            const migratedId = "thread_" + Date.now() + "_init";
+            loadedThreads = [{
+                id: migratedId,
+                title: deriveThreadTitle(legacyMessages),
+                messages: legacyMessages,
+                pendingAction: legacyPending,
+                updatedAt: Date.now()
+            }];
+            savedActiveId = migratedId;
+        }
+
+        aiThreads = loadedThreads;
+        const matched = savedActiveId
+            ? aiThreads.find(function (t) { return t.id === savedActiveId; })
+            : null;
+
+        if (matched) {
+            activeThreadId = matched.id;
+            aiConversation = matched.messages.slice(-30);
+            try {
+                sessionStorage.setItem(AI_STORAGE_KEY, JSON.stringify(aiConversation));
+                if (matched.pendingAction) {
+                    sessionStorage.setItem(AI_PENDING_ACTION_KEY, JSON.stringify(matched.pendingAction));
+                } else {
+                    sessionStorage.removeItem(AI_PENDING_ACTION_KEY);
+                }
+            } catch (e) {
+                // Ignore storage sync errors
+            }
+        } else {
+            activeThreadId = null;
+            aiConversation = [];
+            try {
+                sessionStorage.removeItem(AI_STORAGE_KEY);
+                sessionStorage.removeItem(AI_PENDING_ACTION_KEY);
+            } catch (e) {
+                // Ignore storage cleanup errors
+            }
+        }
+        saveThreadsState();
+    }
+
+    initThreadAndConversationState();
+
+    function syncActiveThreadMessages(trimmedMessages) {
+        if (trimmedMessages.length === 0 && !activeThreadId) {
+            return;
+        }
+        if (activeThreadId) {
+            const idx = aiThreads.findIndex(function (t) { return t.id === activeThreadId; });
+            if (idx !== -1) {
+                const thread = aiThreads[idx];
+                thread.messages = trimmedMessages;
+                thread.title = deriveThreadTitle(trimmedMessages);
+                thread.updatedAt = Date.now();
+                aiThreads.splice(idx, 1);
+                aiThreads.unshift(thread);
+            } else {
+                activeThreadId = null;
+            }
+        }
+        if (!activeThreadId && trimmedMessages.length > 0) {
+            const newId = "thread_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
+            aiThreads.unshift({
+                id: newId,
+                title: deriveThreadTitle(trimmedMessages),
+                messages: trimmedMessages,
+                pendingAction: getPendingAction(),
+                updatedAt: Date.now()
+            });
+            aiThreads = aiThreads.slice(0, AI_MAX_THREADS);
+            activeThreadId = newId;
+        }
+        saveThreadsState();
+        renderSidebarHistory();
+    }
+
+    function updateActiveThreadPendingAction(actionData) {
+        if (!activeThreadId) return;
+        const thread = aiThreads.find(function (t) { return t.id === activeThreadId; });
+        if (thread) {
+            thread.pendingAction = actionData;
+            saveThreadsState();
+        }
     }
 
     function saveAIConversation() {
+        const trimmed = aiConversation.slice(-30);
         try {
             sessionStorage.setItem(
                 AI_STORAGE_KEY,
-                JSON.stringify(aiConversation.slice(-30))
+                JSON.stringify(trimmed)
             );
         } catch (error) {
             console.warn("Could not save AI conversation.");
         }
+        syncActiveThreadMessages(trimmed);
     }
 
     function savePendingAction(actionData) {
@@ -407,6 +1266,7 @@
         } catch (e) {
             console.warn("Could not save pending action.");
         }
+        updateActiveThreadPendingAction(actionData);
     }
 
     function getPendingAction() {
@@ -429,6 +1289,7 @@
         } catch (e) {
             console.warn("Could not clear pending action.");
         }
+        updateActiveThreadPendingAction(null);
     }
 
     function clearCurrentUserData() {
@@ -436,6 +1297,10 @@
             sessionStorage.removeItem(AI_STORAGE_KEY);
             sessionStorage.removeItem(AI_PENDING_ACTION_KEY);
             sessionStorage.removeItem(AI_DRAWER_KEY);
+            sessionStorage.removeItem(AI_LAYOUT_KEY);
+            sessionStorage.removeItem("pt_ai_drawer_layout");
+            sessionStorage.removeItem(AI_THREADS_KEY);
+            sessionStorage.removeItem(AI_ACTIVE_THREAD_KEY);
         } catch (e) {
             console.warn("Could not clear AI session storage.");
         }
@@ -600,6 +1465,7 @@
                     content: "✅ " + successText
                 });
                 saveAIConversation();
+                loadSidebarData(true);
 
                 setTimeout(function () {
                     window.location.reload();
@@ -678,6 +1544,7 @@
                     content: "✅ " + successText
                 });
                 saveAIConversation();
+                loadSidebarData(true);
 
                 setTimeout(function () {
                     window.location.reload();
@@ -887,15 +1754,642 @@
         messages.scrollTop = messages.scrollHeight;
     }
 
-    restoreAIConversation();
+    // Sidebar data, DOM rendering (XSS-safe textContent + isSafeUrl), and thread controls
+    const aiSidebarPulseEl = document.getElementById("ai-sidebar-pulse");
+    const aiSidebarSubjectsEl = document.getElementById("ai-sidebar-subjects");
+    const aiSidebarHistoryEl = document.getElementById("ai-sidebar-history");
+    const aiNewChatBtn = document.getElementById("ai-new-chat-btn");
+    const aiSidebarToggleBtn = document.getElementById("ai-sidebar-toggle-btn");
+    const aiSidebarCloseBtn = document.getElementById("ai-sidebar-close-btn");
+    const aiSidebarBackdrop = document.getElementById("ai-sidebar-backdrop");
 
-    // Drawer open/close state management
+    let cachedSidebarData = null;
+    let sidebarFetchPromise = null;
+    const expandedSubjectIds = new Set();
+
+    function createExternalLinkIcon() {
+        const svgNS = "http://www.w3.org/2000/svg";
+        const svg = document.createElementNS(svgNS, "svg");
+        svg.setAttribute("width", "13");
+        svg.setAttribute("height", "13");
+        svg.setAttribute("viewBox", "0 0 24 24");
+        svg.setAttribute("fill", "none");
+        svg.setAttribute("stroke", "currentColor");
+        svg.setAttribute("stroke-width", "2");
+        svg.setAttribute("stroke-linecap", "round");
+        svg.setAttribute("stroke-linejoin", "round");
+        svg.setAttribute("aria-hidden", "true");
+
+        const path = document.createElementNS(svgNS, "path");
+        path.setAttribute("d", "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6");
+        const poly = document.createElementNS(svgNS, "polyline");
+        poly.setAttribute("points", "15 3 21 3 21 9");
+        const line = document.createElementNS(svgNS, "line");
+        line.setAttribute("x1", "10");
+        line.setAttribute("y1", "14");
+        line.setAttribute("x2", "21");
+        line.setAttribute("y2", "3");
+
+        svg.appendChild(path);
+        svg.appendChild(poly);
+        svg.appendChild(line);
+        return svg;
+    }
+
+    function createChevronIcon() {
+        const svgNS = "http://www.w3.org/2000/svg";
+        const svg = document.createElementNS(svgNS, "svg");
+        svg.setAttribute("width", "12");
+        svg.setAttribute("height", "12");
+        svg.setAttribute("viewBox", "0 0 24 24");
+        svg.setAttribute("fill", "none");
+        svg.setAttribute("stroke", "currentColor");
+        svg.setAttribute("stroke-width", "2.4");
+        svg.setAttribute("stroke-linecap", "round");
+        svg.setAttribute("stroke-linejoin", "round");
+        svg.setAttribute("aria-hidden", "true");
+        svg.setAttribute("class", "ai-subject-chevron");
+
+        const poly = document.createElementNS(svgNS, "polyline");
+        poly.setAttribute("points", "9 18 15 12 9 6");
+        svg.appendChild(poly);
+        return svg;
+    }
+
+    function setMobileSidebarOpen(isOpen) {
+        if (!aiBar) return;
+        const openState = Boolean(isOpen) && drawerLayout.expanded;
+        aiBar.classList.toggle("ai-sidebar-open", openState);
+        if (aiSidebarBackdrop) {
+            aiSidebarBackdrop.hidden = !openState;
+        }
+        if (aiSidebarToggleBtn) {
+            aiSidebarToggleBtn.setAttribute("aria-expanded", openState ? "true" : "false");
+        }
+    }
+
+    function renderSidebarPulse(pulse, errorText) {
+        if (!aiSidebarPulseEl) return;
+        aiSidebarPulseEl.textContent = "";
+
+        const headingRow = document.createElement("div");
+        headingRow.className = "ai-sidebar-heading-row";
+        const heading = document.createElement("h3");
+        heading.className = "ai-sidebar-heading";
+        heading.textContent = "Dashboard Pulse";
+        headingRow.appendChild(heading);
+
+        if (pulse && isSafeUrl(pulse.dashboard_url)) {
+            const dashLink = document.createElement("a");
+            dashLink.className = "ai-pulse-link";
+            dashLink.href = pulse.dashboard_url;
+            dashLink.textContent = "Dashboard";
+            headingRow.appendChild(dashLink);
+        }
+        aiSidebarPulseEl.appendChild(headingRow);
+
+        if (errorText) {
+            const err = document.createElement("p");
+            err.className = "ai-sidebar-muted";
+            err.textContent = errorText;
+            aiSidebarPulseEl.appendChild(err);
+            return;
+        }
+
+        if (!pulse) {
+            const loading = document.createElement("p");
+            loading.className = "ai-sidebar-muted";
+            loading.textContent = "Loading workspace stats...";
+            aiSidebarPulseEl.appendChild(loading);
+            return;
+        }
+
+        const card = document.createElement("div");
+        card.className = "ai-pulse-card";
+
+        const pct = Math.max(0, Math.min(100, Number(pulse.overall_pct) || 0));
+        const totalSolved = Number(pulse.total_solved) || 0;
+        const totalQuestions = Number(pulse.total_questions) || 0;
+
+        const meta = document.createElement("div");
+        meta.className = "ai-pulse-progress-meta";
+        const pctEl = document.createElement("span");
+        pctEl.className = "ai-pulse-pct";
+        pctEl.textContent = pct + "%";
+        const fracEl = document.createElement("span");
+        fracEl.className = "ai-pulse-fraction";
+        fracEl.textContent = totalSolved + " / " + totalQuestions + " solved";
+        meta.appendChild(pctEl);
+        meta.appendChild(fracEl);
+        card.appendChild(meta);
+
+        const track = document.createElement("div");
+        track.className = "ai-pulse-bar-track";
+        const fill = document.createElement("div");
+        fill.className = "ai-pulse-bar-fill";
+        fill.style.width = pct + "%";
+        track.appendChild(fill);
+        card.appendChild(track);
+
+        const grid = document.createElement("div");
+        grid.className = "ai-pulse-grid";
+
+        const revCard = document.createElement(isSafeUrl(pulse.revision_url) ? "a" : "div");
+        revCard.className = "ai-pulse-stat";
+        if (revCard.tagName === "A") revCard.href = pulse.revision_url;
+        const revVal = document.createElement("span");
+        revVal.className = "ai-pulse-stat-val";
+        revVal.textContent = String(Number(pulse.revision_count) || 0);
+        const revLbl = document.createElement("span");
+        revLbl.className = "ai-pulse-stat-lbl";
+        revLbl.textContent = "Revision Queue";
+        revCard.appendChild(revVal);
+        revCard.appendChild(revLbl);
+        grid.appendChild(revCard);
+
+        const goalCard = document.createElement(isSafeUrl(pulse.goals_url) ? "a" : "div");
+        goalCard.className = "ai-pulse-stat";
+        if (goalCard.tagName === "A") goalCard.href = pulse.goals_url;
+        const goalVal = document.createElement("span");
+        goalVal.className = "ai-pulse-stat-val";
+        goalVal.textContent = String(Number(pulse.active_goals_count) || 0);
+        const goalLbl = document.createElement("span");
+        goalLbl.className = "ai-pulse-stat-lbl";
+        goalLbl.textContent = "Active Goals";
+        goalCard.appendChild(goalVal);
+        goalCard.appendChild(goalLbl);
+        grid.appendChild(goalCard);
+
+        card.appendChild(grid);
+        aiSidebarPulseEl.appendChild(card);
+    }
+
+    function renderSidebarSubjects(subjects, errorText) {
+        if (!aiSidebarSubjectsEl) return;
+        aiSidebarSubjectsEl.textContent = "";
+
+        const heading = document.createElement("h3");
+        heading.className = "ai-sidebar-heading";
+        heading.textContent = "Subjects & Topics";
+        aiSidebarSubjectsEl.appendChild(heading);
+
+        if (errorText) {
+            const err = document.createElement("p");
+            err.className = "ai-sidebar-muted";
+            err.textContent = errorText;
+            aiSidebarSubjectsEl.appendChild(err);
+            return;
+        }
+
+        if (!subjects) {
+            const loading = document.createElement("p");
+            loading.className = "ai-sidebar-muted";
+            loading.textContent = "Loading subjects...";
+            aiSidebarSubjectsEl.appendChild(loading);
+            return;
+        }
+
+        if (subjects.length === 0) {
+            const empty = document.createElement("p");
+            empty.className = "ai-sidebar-muted";
+            empty.textContent = "No subjects yet.";
+            aiSidebarSubjectsEl.appendChild(empty);
+            return;
+        }
+
+        const list = document.createElement("div");
+        list.className = "ai-subject-list";
+
+        subjects.forEach(function (subject) {
+            const isOpen = expandedSubjectIds.has(subject.id);
+            const item = document.createElement("div");
+            item.className = "ai-subject-item" + (isOpen ? " is-open" : "");
+
+            const headerRow = document.createElement("div");
+            headerRow.className = "ai-subject-header";
+
+            const toggleBtn = document.createElement("button");
+            toggleBtn.type = "button";
+            toggleBtn.className = "ai-subject-toggle";
+            toggleBtn.setAttribute("aria-expanded", isOpen ? "true" : "false");
+
+            const nameSpan = document.createElement("span");
+            nameSpan.className = "ai-subject-name";
+            nameSpan.textContent = subject.name || "";
+
+            const metaSpan = document.createElement("span");
+            metaSpan.className = "ai-subject-meta";
+            const countText = document.createElement("span");
+            countText.textContent = (Number(subject.solved) || 0) + "/" + (Number(subject.total) || 0);
+            metaSpan.appendChild(countText);
+            metaSpan.appendChild(createChevronIcon());
+
+            toggleBtn.appendChild(nameSpan);
+            toggleBtn.appendChild(metaSpan);
+            toggleBtn.addEventListener("click", function () {
+                const nowOpen = !expandedSubjectIds.has(subject.id);
+                if (nowOpen) {
+                    expandedSubjectIds.add(subject.id);
+                } else {
+                    expandedSubjectIds.delete(subject.id);
+                }
+                item.classList.toggle("is-open", nowOpen);
+                toggleBtn.setAttribute("aria-expanded", nowOpen ? "true" : "false");
+            });
+            headerRow.appendChild(toggleBtn);
+
+            if (isSafeUrl(subject.url)) {
+                const subjLink = document.createElement("a");
+                subjLink.className = "ai-ext-link";
+                subjLink.href = subject.url;
+                subjLink.title = "Open subject";
+                subjLink.setAttribute("aria-label", "Open " + (subject.name || "subject"));
+                subjLink.appendChild(createExternalLinkIcon());
+                headerRow.appendChild(subjLink);
+            }
+
+            item.appendChild(headerRow);
+
+            const topicsWrap = document.createElement("div");
+            topicsWrap.className = "ai-subject-topics";
+            const topics = Array.isArray(subject.topics) ? subject.topics : [];
+
+            if (topics.length === 0) {
+                const noTopics = document.createElement("p");
+                noTopics.className = "ai-sidebar-muted";
+                noTopics.textContent = "No topics yet.";
+                topicsWrap.appendChild(noTopics);
+            } else {
+                topics.forEach(function (topic) {
+                    const row = document.createElement("div");
+                    row.className = "ai-topic-row";
+
+                    const top = document.createElement("div");
+                    top.className = "ai-topic-top";
+
+                    const topicNameEl = document.createElement("span");
+                    topicNameEl.className = "ai-topic-name";
+                    topicNameEl.textContent = topic.name || "";
+
+                    const topicCountEl = document.createElement("span");
+                    topicCountEl.className = "ai-topic-count";
+                    topicCountEl.textContent = (Number(topic.solved) || 0) + "/" + (Number(topic.total) || 0);
+
+                    top.appendChild(topicNameEl);
+                    top.appendChild(topicCountEl);
+                    row.appendChild(top);
+
+                    const actions = document.createElement("div");
+                    actions.className = "ai-topic-actions";
+
+                    const askBtn = document.createElement("button");
+                    askBtn.type = "button";
+                    askBtn.className = "ai-topic-ask-btn";
+                    askBtn.textContent = "Ask AI";
+                    askBtn.addEventListener("click", function () {
+                        const topicPrompt = "Help me focus on " + (topic.name || "") + " in " + (subject.name || "");
+                        if (aiInput) {
+                            aiInput.value = topicPrompt;
+                            updateCharCounter();
+                            setMobileSidebarOpen(false);
+                            sendAIMessage();
+                        }
+                    });
+                    actions.appendChild(askBtn);
+
+                    if (isSafeUrl(topic.url)) {
+                        const topicLink = document.createElement("a");
+                        topicLink.className = "ai-ext-link";
+                        topicLink.href = topic.url;
+                        topicLink.title = "Open topic";
+                        topicLink.setAttribute("aria-label", "Open " + (topic.name || "topic"));
+                        topicLink.appendChild(createExternalLinkIcon());
+                        actions.appendChild(topicLink);
+                    }
+
+                    row.appendChild(actions);
+                    topicsWrap.appendChild(row);
+                });
+            }
+
+            item.appendChild(topicsWrap);
+            list.appendChild(item);
+        });
+
+        aiSidebarSubjectsEl.appendChild(list);
+    }
+
+    function renderSidebarHistory() {
+        if (!aiSidebarHistoryEl) return;
+        aiSidebarHistoryEl.textContent = "";
+
+        const heading = document.createElement("h3");
+        heading.className = "ai-sidebar-heading";
+        heading.textContent = "Previous Chats";
+        aiSidebarHistoryEl.appendChild(heading);
+
+        if (!aiThreads || aiThreads.length === 0) {
+            const empty = document.createElement("p");
+            empty.className = "ai-sidebar-muted";
+            empty.textContent = "No saved chats yet.";
+            aiSidebarHistoryEl.appendChild(empty);
+            return;
+        }
+
+        const list = document.createElement("div");
+        list.className = "ai-history-list";
+
+        aiThreads.forEach(function (thread) {
+            const row = document.createElement("div");
+            row.className = "ai-thread-row" + (thread.id === activeThreadId ? " is-active" : "");
+
+            const selectBtn = document.createElement("button");
+            selectBtn.type = "button";
+            selectBtn.className = "ai-thread-select-btn";
+            selectBtn.textContent = thread.title || "Study Coach Chat";
+            selectBtn.title = thread.title || "Study Coach Chat";
+            selectBtn.addEventListener("click", function () {
+                switchToThread(thread.id);
+            });
+
+            const delBtn = document.createElement("button");
+            delBtn.type = "button";
+            delBtn.className = "ai-thread-del-btn";
+            delBtn.textContent = "×";
+            delBtn.title = "Delete chat";
+            delBtn.setAttribute("aria-label", "Delete chat " + (thread.title || "conversation"));
+            delBtn.addEventListener("click", function (event) {
+                event.stopPropagation();
+                deleteThread(thread.id);
+            });
+
+            row.appendChild(selectBtn);
+            row.appendChild(delBtn);
+            list.appendChild(row);
+        });
+
+        aiSidebarHistoryEl.appendChild(list);
+    }
+
+    function startNewChat() {
+        activeThreadId = null;
+        aiConversation = [];
+        try {
+            sessionStorage.removeItem(AI_STORAGE_KEY);
+            sessionStorage.removeItem(AI_PENDING_ACTION_KEY);
+            sessionStorage.removeItem(AI_ACTIVE_THREAD_KEY);
+        } catch (e) {
+            // Ignore storage errors
+        }
+        restoreAIConversation();
+        renderSidebarHistory();
+        setMobileSidebarOpen(false);
+        if (aiInput) aiInput.focus();
+    }
+
+    function switchToThread(threadId) {
+        const thread = aiThreads.find(function (t) { return t.id === threadId; });
+        if (!thread) return;
+        activeThreadId = thread.id;
+        aiConversation = Array.isArray(thread.messages) ? thread.messages.slice(-30) : [];
+        try {
+            sessionStorage.setItem(AI_STORAGE_KEY, JSON.stringify(aiConversation));
+            sessionStorage.setItem(AI_ACTIVE_THREAD_KEY, activeThreadId);
+            if (thread.pendingAction && thread.pendingAction.status === "pending") {
+                sessionStorage.setItem(AI_PENDING_ACTION_KEY, JSON.stringify(thread.pendingAction));
+            } else {
+                sessionStorage.removeItem(AI_PENDING_ACTION_KEY);
+            }
+        } catch (e) {
+            // Ignore storage errors
+        }
+        restoreAIConversation();
+        renderSidebarHistory();
+        setMobileSidebarOpen(false);
+    }
+
+    function deleteThread(threadId) {
+        aiThreads = aiThreads.filter(function (t) { return t.id !== threadId; });
+        saveThreadsState();
+        if (activeThreadId === threadId) {
+            startNewChat();
+        } else {
+            renderSidebarHistory();
+        }
+    }
+
+    async function loadSidebarData(forceRefresh) {
+        if (!aiSidebarPulseEl || !aiSidebarSubjectsEl) return;
+        if (cachedSidebarData && !forceRefresh) {
+            renderSidebarPulse(cachedSidebarData.pulse, null);
+            renderSidebarSubjects(cachedSidebarData.subjects, null);
+            return;
+        }
+        if (sidebarFetchPromise && !forceRefresh) {
+            return sidebarFetchPromise;
+        }
+
+        if (!cachedSidebarData) {
+            renderSidebarPulse(null, null);
+            renderSidebarSubjects(null, null);
+        }
+
+        sidebarFetchPromise = (async function () {
+            try {
+                const response = await fetch("/ai/sidebar-data/", {
+                    method: "GET",
+                    headers: {
+                        "Accept": "application/json",
+                        "X-Requested-With": "XMLHttpRequest"
+                    }
+                });
+                const data = await readJsonSafely(response);
+                if (response.ok && data && data.pulse && Array.isArray(data.subjects)) {
+                    cachedSidebarData = data;
+                    renderSidebarPulse(data.pulse, null);
+                    renderSidebarSubjects(data.subjects, null);
+                } else {
+                    renderSidebarPulse(null, "Unable to load workspace stats.");
+                    renderSidebarSubjects(null, "Unable to load subjects.");
+                }
+            } catch (e) {
+                renderSidebarPulse(null, "Unable to load workspace stats.");
+                renderSidebarSubjects(null, "Unable to load subjects.");
+            } finally {
+                sidebarFetchPromise = null;
+            }
+        })();
+
+        return sidebarFetchPromise;
+    }
+
+    restoreAIConversation();
+    renderSidebarHistory();
+
+    // Drawer open/close, expand/shrink, reset-to-default, drag, and resize management
     const aiBar = document.getElementById("ai-bar");
+    const aiHeader = document.getElementById("ai-header");
     const aiLauncherBtn = document.getElementById("ai-launcher-btn");
+    const aiExpandBtn = document.getElementById("ai-expand-btn");
     const aiCloseBtn = document.getElementById("ai-close-btn");
     const aiClearBtn = document.getElementById("ai-clear-btn");
     const aiInput = document.getElementById("ai-input");
     const aiCharCounter = document.getElementById("ai-char-counter");
+
+    const MIN_DRAWER_WIDTH = 320;
+    const MIN_DRAWER_HEIGHT = 380;
+
+    let drawerLayout = loadDrawerLayout();
+
+    function isMobileViewport() {
+        return window.innerWidth <= 640;
+    }
+
+    function isFiniteNumber(value) {
+        return typeof value === "number" && Number.isFinite(value);
+    }
+
+    function loadDrawerLayout() {
+        const fallback = {
+            expanded: false,
+            left: null,
+            top: null,
+            width: null,
+            height: null
+        };
+        try {
+            const raw = sessionStorage.getItem(AI_LAYOUT_KEY);
+            if (!raw) return fallback;
+            const parsed = JSON.parse(raw);
+            if (!parsed || typeof parsed !== "object") return fallback;
+            return {
+                expanded: parsed.expanded === true,
+                left: isFiniteNumber(parsed.left) ? parsed.left : null,
+                top: isFiniteNumber(parsed.top) ? parsed.top : null,
+                width: isFiniteNumber(parsed.width) ? parsed.width : null,
+                height: isFiniteNumber(parsed.height) ? parsed.height : null
+            };
+        } catch (e) {
+            return fallback;
+        }
+    }
+
+    function saveDrawerLayout() {
+        try {
+            sessionStorage.setItem(AI_LAYOUT_KEY, JSON.stringify(drawerLayout));
+        } catch (e) {
+            // Ignore storage errors
+        }
+    }
+
+    function clampBoundsToViewport(bounds) {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const maxWidth = Math.max(MIN_DRAWER_WIDTH, vw - 16);
+        const maxHeight = Math.max(MIN_DRAWER_HEIGHT, vh - 16);
+
+        let width = Math.max(MIN_DRAWER_WIDTH, Math.min(maxWidth, bounds.width));
+        let height = Math.max(MIN_DRAWER_HEIGHT, Math.min(maxHeight, bounds.height));
+
+        const minLeft = 48 - width;
+        const maxLeft = vw - 48;
+        const minTop = 0;
+        const maxTop = Math.max(0, vh - 56);
+
+        let left = Math.max(minLeft, Math.min(maxLeft, bounds.left));
+        let top = Math.max(minTop, Math.min(maxTop, bounds.top));
+
+        return {
+            left: Math.round(left),
+            top: Math.round(top),
+            width: Math.round(width),
+            height: Math.round(height)
+        };
+    }
+
+    function hasCustomBounds(layout) {
+        return (
+            isFiniteNumber(layout.left) &&
+            isFiniteNumber(layout.top) &&
+            isFiniteNumber(layout.width) &&
+            isFiniteNumber(layout.height)
+        );
+    }
+
+    function clearInlinePositioning() {
+        if (!aiBar) return;
+        aiBar.style.left = "";
+        aiBar.style.top = "";
+        aiBar.style.right = "";
+        aiBar.style.bottom = "";
+        aiBar.style.width = "";
+        aiBar.style.height = "";
+    }
+
+    function resetDrawerToDefaultPosition() {
+        drawerLayout.left = null;
+        drawerLayout.top = null;
+        drawerLayout.width = null;
+        drawerLayout.height = null;
+        clearInlinePositioning();
+        saveDrawerLayout();
+    }
+
+    function applyInlineBounds(bounds) {
+        if (!aiBar) return;
+        aiBar.style.left = bounds.left + "px";
+        aiBar.style.top = bounds.top + "px";
+        aiBar.style.right = "auto";
+        aiBar.style.bottom = "auto";
+        aiBar.style.width = bounds.width + "px";
+        aiBar.style.height = bounds.height + "px";
+    }
+
+    function updateExpandButtonUI() {
+        if (!aiExpandBtn) return;
+        const expanded = drawerLayout.expanded;
+        const expandSvg = aiExpandBtn.querySelector(".ai-icon-expand");
+        const shrinkSvg = aiExpandBtn.querySelector(".ai-icon-shrink");
+
+        if (expandSvg) expandSvg.hidden = expanded;
+        if (shrinkSvg) shrinkSvg.hidden = !expanded;
+
+        aiExpandBtn.setAttribute("aria-pressed", expanded ? "true" : "false");
+        aiExpandBtn.setAttribute(
+            "aria-label",
+            expanded ? "Restore AI Study Coach size" : "Expand AI Study Coach to full screen"
+        );
+        aiExpandBtn.setAttribute(
+            "title",
+            expanded ? "Shrink to floating drawer" : "Expand full screen"
+        );
+    }
+
+    function applyDrawerLayout() {
+        if (!aiBar) return;
+
+        aiBar.classList.toggle("ai-drawer--expanded", drawerLayout.expanded);
+        updateExpandButtonUI();
+
+        if (drawerLayout.expanded) {
+            clearInlinePositioning();
+            loadSidebarData(false);
+            renderSidebarHistory();
+            return;
+        }
+
+        setMobileSidebarOpen(false);
+        if (!isMobileViewport() && hasCustomBounds(drawerLayout)) {
+            const clamped = clampBoundsToViewport(drawerLayout);
+            drawerLayout.left = clamped.left;
+            drawerLayout.top = clamped.top;
+            drawerLayout.width = clamped.width;
+            drawerLayout.height = clamped.height;
+            applyInlineBounds(clamped);
+        } else {
+            clearInlinePositioning();
+        }
+    }
 
     function setDrawerOpen(isOpen) {
         if (!aiBar || !aiLauncherBtn) return;
@@ -908,6 +2402,7 @@
             // Ignore storage errors
         }
         if (isOpen) {
+            applyDrawerLayout();
             const messages = document.getElementById("ai-messages");
             if (messages) messages.scrollTop = messages.scrollHeight;
             if (aiInput) aiInput.focus();
@@ -921,31 +2416,305 @@
         } catch (e) {
             shouldOpen = false;
         }
+        updateExpandButtonUI();
         setDrawerOpen(shouldOpen);
     })();
 
+    if (aiNewChatBtn) {
+        aiNewChatBtn.addEventListener("click", startNewChat);
+    }
+
+    if (aiSidebarToggleBtn) {
+        aiSidebarToggleBtn.addEventListener("click", function () {
+            if (!aiBar) return;
+            const currentlyOpen = aiBar.classList.contains("ai-sidebar-open");
+            setMobileSidebarOpen(!currentlyOpen);
+        });
+    }
+
+    if (aiSidebarCloseBtn) {
+        aiSidebarCloseBtn.addEventListener("click", function () {
+            setMobileSidebarOpen(false);
+        });
+    }
+
+    if (aiSidebarBackdrop) {
+        aiSidebarBackdrop.addEventListener("click", function () {
+            setMobileSidebarOpen(false);
+        });
+    }
+
     if (aiLauncherBtn) {
         aiLauncherBtn.addEventListener("click", function () {
+            drawerLayout.expanded = false;
+            setMobileSidebarOpen(false);
+            resetDrawerToDefaultPosition();
             setDrawerOpen(true);
+        });
+    }
+
+    if (aiExpandBtn) {
+        aiExpandBtn.addEventListener("click", function () {
+            const willExpand = !drawerLayout.expanded;
+            drawerLayout.expanded = willExpand;
+            if (!willExpand) {
+                setMobileSidebarOpen(false);
+                resetDrawerToDefaultPosition();
+            } else {
+                saveDrawerLayout();
+            }
+            applyDrawerLayout();
+            if (willExpand) {
+                loadSidebarData(true);
+            }
+            const messages = document.getElementById("ai-messages");
+            if (messages) messages.scrollTop = messages.scrollHeight;
         });
     }
 
     if (aiCloseBtn) {
         aiCloseBtn.addEventListener("click", function () {
+            drawerLayout.expanded = false;
+            setMobileSidebarOpen(false);
+            resetDrawerToDefaultPosition();
             setDrawerOpen(false);
+        });
+    }
+
+    // Header dragging (Pointer Events)
+    if (aiHeader && aiBar) {
+        let dragState = null;
+
+        aiHeader.addEventListener("pointerdown", function (event) {
+            if (drawerLayout.expanded || isMobileViewport() || aiBar.hidden) return;
+            if (event.pointerType === "mouse" && event.button !== 0) return;
+            if (event.target && event.target.closest("button, a, input, select, textarea, [role='button']")) {
+                return;
+            }
+
+            const rect = aiBar.getBoundingClientRect();
+            if (!rect.width || !rect.height) return;
+
+            const startBounds = {
+                left: rect.left,
+                top: rect.top,
+                width: rect.width,
+                height: rect.height
+            };
+            applyInlineBounds(startBounds);
+
+            dragState = {
+                pointerId: event.pointerId,
+                startX: event.clientX,
+                startY: event.clientY,
+                startLeft: rect.left,
+                startTop: rect.top,
+                width: rect.width,
+                height: rect.height
+            };
+
+            aiHeader.classList.add("is-dragging");
+            try {
+                aiHeader.setPointerCapture(event.pointerId);
+            } catch (e) {
+                // Ignore if pointer capture is unsupported
+            }
+            event.preventDefault();
+        });
+
+        aiHeader.addEventListener("pointermove", function (event) {
+            if (!dragState || event.pointerId !== dragState.pointerId) return;
+
+            const vw = window.innerWidth;
+            const vh = window.innerHeight;
+            const rawLeft = dragState.startLeft + (event.clientX - dragState.startX);
+            const rawTop = dragState.startTop + (event.clientY - dragState.startY);
+
+            const minLeft = 48 - dragState.width;
+            const maxLeft = vw - 48;
+            const minTop = 0;
+            const maxTop = Math.max(0, vh - 56);
+
+            const nextLeft = Math.round(Math.max(minLeft, Math.min(maxLeft, rawLeft)));
+            const nextTop = Math.round(Math.max(minTop, Math.min(maxTop, rawTop)));
+
+            aiBar.style.left = nextLeft + "px";
+            aiBar.style.top = nextTop + "px";
+
+            drawerLayout.left = nextLeft;
+            drawerLayout.top = nextTop;
+            drawerLayout.width = Math.round(dragState.width);
+            drawerLayout.height = Math.round(dragState.height);
+        });
+
+        function endDrag(event) {
+            if (!dragState || event.pointerId !== dragState.pointerId) return;
+            aiHeader.classList.remove("is-dragging");
+            try {
+                if (aiHeader.hasPointerCapture && aiHeader.hasPointerCapture(event.pointerId)) {
+                    aiHeader.releasePointerCapture(event.pointerId);
+                }
+            } catch (e) {
+                // Ignore release errors
+            }
+            dragState = null;
+            saveDrawerLayout();
+        }
+
+        aiHeader.addEventListener("pointerup", endDrag);
+        aiHeader.addEventListener("pointercancel", endDrag);
+    }
+
+    // Multi-edge and corner resizing (Pointer Events)
+    if (aiBar) {
+        let resizeState = null;
+
+        document.querySelectorAll(".ai-resize-handle").forEach(function (handle) {
+            handle.addEventListener("pointerdown", function (event) {
+                if (drawerLayout.expanded || isMobileViewport() || aiBar.hidden) return;
+                if (event.pointerType === "mouse" && event.button !== 0) return;
+
+                const dir = handle.getAttribute("data-resize") || "";
+                const rect = aiBar.getBoundingClientRect();
+                if (!dir || !rect.width || !rect.height) return;
+
+                const initialBounds = {
+                    left: rect.left,
+                    top: rect.top,
+                    width: rect.width,
+                    height: rect.height
+                };
+                applyInlineBounds(initialBounds);
+
+                resizeState = {
+                    handle: handle,
+                    dir: dir,
+                    pointerId: event.pointerId,
+                    startX: event.clientX,
+                    startY: event.clientY,
+                    startLeft: rect.left,
+                    startTop: rect.top,
+                    startWidth: rect.width,
+                    startHeight: rect.height,
+                    anchorRight: rect.left + rect.width,
+                    anchorBottom: rect.top + rect.height
+                };
+
+                try {
+                    handle.setPointerCapture(event.pointerId);
+                } catch (e) {
+                    // Ignore if pointer capture is unsupported
+                }
+                event.preventDefault();
+                event.stopPropagation();
+            });
+
+            handle.addEventListener("pointermove", function (event) {
+                if (!resizeState || event.pointerId !== resizeState.pointerId) return;
+
+                const vw = window.innerWidth;
+                const vh = window.innerHeight;
+                const maxW = Math.max(MIN_DRAWER_WIDTH, vw - 16);
+                const maxH = Math.max(MIN_DRAWER_HEIGHT, vh - 16);
+                const dx = event.clientX - resizeState.startX;
+                const dy = event.clientY - resizeState.startY;
+                const dir = resizeState.dir;
+
+                let nextLeft = resizeState.startLeft;
+                let nextTop = resizeState.startTop;
+                let nextWidth = resizeState.startWidth;
+                let nextHeight = resizeState.startHeight;
+
+                if (dir.indexOf("e") !== -1) {
+                    const edgeMaxW = Math.min(maxW, Math.max(resizeState.startWidth, (vw - 8) - resizeState.startLeft));
+                    nextWidth = Math.max(MIN_DRAWER_WIDTH, Math.min(edgeMaxW, resizeState.startWidth + dx));
+                }
+
+                if (dir.indexOf("w") !== -1) {
+                    const maxLeft = resizeState.anchorRight - MIN_DRAWER_WIDTH;
+                    const minLeft = Math.max(Math.min(8, resizeState.startLeft), resizeState.anchorRight - maxW);
+                    nextLeft = Math.min(maxLeft, Math.max(minLeft, resizeState.startLeft + dx));
+                    nextWidth = resizeState.anchorRight - nextLeft;
+                }
+
+                if (dir.indexOf("s") !== -1) {
+                    const edgeMaxH = Math.min(maxH, Math.max(resizeState.startHeight, (vh - 8) - resizeState.startTop));
+                    nextHeight = Math.max(MIN_DRAWER_HEIGHT, Math.min(edgeMaxH, resizeState.startHeight + dy));
+                }
+
+                if (dir.indexOf("n") !== -1) {
+                    const maxTop = resizeState.anchorBottom - MIN_DRAWER_HEIGHT;
+                    const minTop = Math.max(Math.min(8, resizeState.startTop), resizeState.anchorBottom - maxH);
+                    nextTop = Math.min(maxTop, Math.max(minTop, resizeState.startTop + dy));
+                    nextHeight = resizeState.anchorBottom - nextTop;
+                }
+
+                const rounded = {
+                    left: Math.round(nextLeft),
+                    top: Math.round(nextTop),
+                    width: Math.round(nextWidth),
+                    height: Math.round(nextHeight)
+                };
+
+                applyInlineBounds(rounded);
+                drawerLayout.left = rounded.left;
+                drawerLayout.top = rounded.top;
+                drawerLayout.width = rounded.width;
+                drawerLayout.height = rounded.height;
+            });
+
+            function endResize(event) {
+                if (!resizeState || event.pointerId !== resizeState.pointerId) return;
+                try {
+                    if (resizeState.handle.hasPointerCapture && resizeState.handle.hasPointerCapture(event.pointerId)) {
+                        resizeState.handle.releasePointerCapture(event.pointerId);
+                    }
+                } catch (e) {
+                    // Ignore release errors
+                }
+                resizeState = null;
+                saveDrawerLayout();
+            }
+
+            handle.addEventListener("pointerup", endResize);
+            handle.addEventListener("pointercancel", endResize);
+        });
+
+        window.addEventListener("resize", function () {
+            if (aiBar.hidden || drawerLayout.expanded) return;
+            if (isMobileViewport()) {
+                clearInlinePositioning();
+                return;
+            }
+            if (hasCustomBounds(drawerLayout)) {
+                const clamped = clampBoundsToViewport(drawerLayout);
+                drawerLayout.left = clamped.left;
+                drawerLayout.top = clamped.top;
+                drawerLayout.width = clamped.width;
+                drawerLayout.height = clamped.height;
+                applyInlineBounds(clamped);
+                saveDrawerLayout();
+            }
         });
     }
 
     if (aiClearBtn) {
         aiClearBtn.addEventListener("click", function () {
+            if (activeThreadId) {
+                aiThreads = aiThreads.filter(function (t) { return t.id !== activeThreadId; });
+                activeThreadId = null;
+                saveThreadsState();
+            }
             aiConversation = [];
             try {
                 sessionStorage.removeItem(AI_STORAGE_KEY);
                 sessionStorage.removeItem(AI_PENDING_ACTION_KEY);
+                sessionStorage.removeItem(AI_ACTIVE_THREAD_KEY);
             } catch (e) {
                 // Ignore storage errors
             }
             restoreAIConversation();
+            renderSidebarHistory();
         });
     }
 

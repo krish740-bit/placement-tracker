@@ -10,7 +10,8 @@ from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.validators import URLValidator
 from django.db import transaction
-from django.db.models import Count, F, Q
+from django.db.models import Count, F, Prefetch, Q
+from django.urls import reverse
 from django.utils import timezone
 
 from .models import Goal, Note, Question, Subject, Topic
@@ -309,6 +310,101 @@ def get_dashboard_context(user):
         "completed_goals_count": completed_goals_count,
         "chart_data": chart_data,
         "chart_data_json": json.dumps(chart_data),
+    }
+
+
+def get_ai_sidebar_data(user):
+    """Build lightweight live sidebar workspace data for the full-screen AI coach."""
+    subjects_qs = (
+        Subject.objects.filter(user=user)
+        .prefetch_related(
+            Prefetch(
+                "topic_set",
+                queryset=Topic.objects.order_by("id").prefetch_related(
+                    Prefetch(
+                        "question_set",
+                        queryset=Question.objects.only(
+                            "id", "topic_id", "solved", "needs_revision"
+                        ),
+                    )
+                ),
+            )
+        )
+        .order_by("id")
+    )
+
+    subjects_payload = []
+    total_questions = 0
+    total_solved = 0
+    revision_count = 0
+
+    for subject in subjects_qs:
+        subject_total = 0
+        subject_solved = 0
+        topics_payload = []
+
+        for topic in subject.topic_set.all():
+            questions = list(topic.question_set.all())
+            topic_total = len(questions)
+            topic_solved = 0
+            for question in questions:
+                if question.solved:
+                    topic_solved += 1
+                if question.needs_revision:
+                    revision_count += 1
+
+            subject_total += topic_total
+            subject_solved += topic_solved
+
+            topics_payload.append(
+                {
+                    "id": topic.id,
+                    "name": topic.name,
+                    "url": reverse("topic_detail", args=[topic.id]),
+                    "solved": topic_solved,
+                    "total": topic_total,
+                }
+            )
+
+        total_questions += subject_total
+        total_solved += subject_solved
+        subject_pct = (
+            round((subject_solved / subject_total) * 100) if subject_total > 0 else 0
+        )
+
+        subjects_payload.append(
+            {
+                "id": subject.id,
+                "name": subject.name,
+                "url": reverse("subject_detail", args=[subject.id]),
+                "solved": subject_solved,
+                "total": subject_total,
+                "pct": subject_pct,
+                "topics": topics_payload,
+            }
+        )
+
+    overall_pct = (
+        round((total_solved / total_questions) * 100) if total_questions > 0 else 0
+    )
+
+    goal_data = get_user_goals_data(user)
+    active_goals_count = sum(
+        1 for item in goal_data if item["completed"] < item["target"]
+    )
+
+    return {
+        "pulse": {
+            "overall_pct": overall_pct,
+            "total_solved": total_solved,
+            "total_questions": total_questions,
+            "revision_count": revision_count,
+            "active_goals_count": active_goals_count,
+            "dashboard_url": reverse("dashboard"),
+            "revision_url": reverse("revision"),
+            "goals_url": reverse("goals"),
+        },
+        "subjects": subjects_payload,
     }
 
 

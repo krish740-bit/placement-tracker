@@ -86,6 +86,7 @@ urlpatterns = [
     path("goals/delete/<int:goal_id>/", views.delete_goal, name="delete_goal"),
     path("goals/edit/<int:goal_id>/", views.edit_goal, name="edit_goal"),
     path("ai/chat/", views.ai_chat, name="ai_chat"),
+    path("ai/sidebar-data/", views.ai_sidebar_data, name="ai_sidebar_data"),
     path("ai/add-question/", views.ai_add_question, name="ai_add_question"),
     path("ai/mark-revision/", views.ai_mark_revision, name="ai_mark_revision"),
 ]

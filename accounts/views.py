@@ -21,6 +21,7 @@ from .ai_service import AIServiceError, ask_gemini
 from .models import Goal, Note, Question, Subject, Topic
 from .services import (
     create_ephemeral_demo_user,
+    get_ai_sidebar_data,
     get_client_ip,
     get_dashboard_context,
     get_question_toggle_payload,
@@ -1493,4 +1494,17 @@ def ai_mark_revision(request):
         return JsonResponse(
             {"error": "An unexpected error occurred while updating revision status."},
             status=500,
+        )
+
+
+@login_required
+def ai_sidebar_data(request):
+    if request.method != "GET":
+        return JsonResponse({"error": "Only GET requests are allowed."}, status=405)
+    try:
+        return JsonResponse(get_ai_sidebar_data(request.user))
+    except Exception:
+        logger.exception("Unexpected error in ai_sidebar_data")
+        return JsonResponse(
+            {"error": "Unable to load sidebar data right now."}, status=500
         )

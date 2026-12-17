@@ -1,5 +1,8 @@
 # Placement Tracker
 
+**Live Demo:** [Placement Tracker on Render](https://placement-tracker-s7dc.onrender.com/)  
+*Note: Hosted on Render's Free tier — initial load may take ~1 minute to wake up after 15 minutes of inactivity. Use **Try Demo Account** on the login page for an instant isolated sandbox.*
+
 [![CI](https://github.com/krish740-bit/placement-tracker/actions/workflows/ci.yml/badge.svg)](https://github.com/krish740-bit/placement-tracker/actions/workflows/ci.yml)
 
 A full-stack Django web application that helps students organize DSA practice, CS Core subjects, study notes, revision queues, and placement goals — featuring interactive analytics and a context-aware, human-in-the-loop Gemini AI study assistant.
@@ -125,9 +128,14 @@ python manage.py test
 
 ## Screenshots
 
-> Add UI screenshots under `docs/screenshots/` to showcase the live interface:
+### Analytics Dashboard
+![Analytics dashboard with KPI cards, Subject Mastery & Difficulty charts, and subject grid](docs/screenshots/dashboard.png)
 
-- `docs/screenshots/dashboard.png` — Analytics dashboard with KPI cards, Subject Mastery & Difficulty charts, and subject grid
-- `docs/screenshots/topic-detail.png` — Topic question list, filters, difficulty badges, and instant AJAX toggles
-- `docs/screenshots/revision-queue.png` — Smart Revision Queue ordered by overdue review status
-- `docs/screenshots/ai-coach-drawer.png` — Floating AI Study Coach drawer with interactive confirmation cards
+### Topic Workspace
+![Topic question list, filters, difficulty badges, and instant AJAX toggles](docs/screenshots/topic-detail.png)
+
+### Smart Revision Queue
+![Smart Revision Queue ordered by overdue review status](docs/screenshots/revision-queue.png)
+
+### AI Study Coach Drawer
+![Floating AI Study Coach drawer with interactive confirmation cards](docs/screenshots/ai-coach-drawer.png)

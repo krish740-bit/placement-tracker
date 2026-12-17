@@ -1458,7 +1458,17 @@ class UITemplateSmokeTests(TestCase):
         self.assertContains(resp, 'id="subject-mastery-chart"')
         self.assertContains(resp, 'id="difficulty-breakdown-chart"')
         self.assertContains(resp, 'id="ai-launcher-btn"')
+        self.assertContains(resp, 'id="ai-bar" class="ai-drawer"')
+        self.assertContains(resp, 'class="ai-sidebar"')
+        self.assertContains(resp, 'id="ai-new-chat-btn"')
+        self.assertContains(resp, 'id="ai-sidebar-pulse"')
+        self.assertContains(resp, 'id="ai-sidebar-subjects"')
+        self.assertContains(resp, 'id="ai-sidebar-history"')
         self.assertContains(resp, 'id="ai-clear-btn"')
+        self.assertContains(resp, 'id="ai-expand-btn"')
+        self.assertContains(resp, 'aria-label="Expand AI Study Coach to full screen"')
+        for direction in ("n", "s", "e", "w", "ne", "nw", "se", "sw"):
+            self.assertContains(resp, f'data-resize="{direction}"')
         self.assertContains(resp, 'id="confirm-delete-modal"')
         self.assertContains(resp, 'id="logout-button"')
 
@@ -1911,3 +1921,161 @@ class ProductionSettingsParsingTests(TestCase):
 
         self.assertEqual(allowed_hosts, ["app.onrender.com"])
         self.assertEqual(csrf_origins, ["https://app.onrender.com"])
+
+
+class AISidebarDataTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="sidebar@example.com",
+            email="sidebar@example.com",
+            password="StrongPassword123!",
+        )
+        self.other_user = User.objects.create_user(
+            username="other_sidebar@example.com",
+            email="other_sidebar@example.com",
+            password="StrongPassword123!",
+        )
+        self.subject_dsa = Subject.objects.create(user=self.user, name="DSA")
+        self.subject_dbms = Subject.objects.create(user=self.user, name="DBMS")
+        self.topic_arrays = Topic.objects.create(
+            subject=self.subject_dsa, name="Arrays"
+        )
+        self.topic_trees = Topic.objects.create(
+            subject=self.subject_dsa, name="Trees"
+        )
+        self.topic_sql = Topic.objects.create(
+            subject=self.subject_dbms, name="SQL"
+        )
+
+        # 7 total questions across user: 1 solved (round(1/7 * 100) == 14%), 2 revision
+        Question.objects.create(
+            topic=self.topic_arrays,
+            title="Two Sum",
+            solved=True,
+            needs_revision=True,
+        )
+        Question.objects.create(
+            topic=self.topic_arrays,
+            title="3Sum",
+            solved=False,
+            needs_revision=False,
+        )
+        for idx in range(5):
+            Question.objects.create(
+                topic=self.topic_trees,
+                title=f"Tree Q{idx}",
+                solved=False,
+                needs_revision=(idx == 0),
+            )
+
+        # Active goal (target=5 > solved=1) + Completed goal (target=1 <= solved=1)
+        Goal.objects.create(
+            user=self.user,
+            title="Solve 5 DSA",
+            target=5,
+            subject=self.subject_dsa,
+        )
+        Goal.objects.create(
+            user=self.user,
+            title="Finish 1 Array",
+            target=1,
+            subject=self.subject_dsa,
+            topic=self.topic_arrays,
+        )
+
+        # Other user's isolated data that must never leak
+        other_subj = Subject.objects.create(
+            user=self.other_user, name="Secret Other Subject"
+        )
+        other_topic = Topic.objects.create(
+            subject=other_subj, name="Secret Other Topic"
+        )
+        Question.objects.create(
+            topic=other_topic,
+            title="Secret Question",
+            solved=True,
+            needs_revision=True,
+        )
+        Goal.objects.create(
+            user=self.other_user,
+            title="Secret Goal",
+            target=10,
+            subject=other_subj,
+        )
+
+        self.client = Client()
+        self.client.login(
+            username="sidebar@example.com", password="StrongPassword123!"
+        )
+
+    def test_requires_authentication_and_get_only(self):
+        anon = Client()
+        resp = anon.get("/ai/sidebar-data/")
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn("/login/?next=/ai/sidebar-data/", resp.url)
+
+        post_resp = self.client.post("/ai/sidebar-data/")
+        self.assertEqual(post_resp.status_code, 405)
+
+    def test_returns_accurate_pulse_and_subjects_scoped_to_user(self):
+        resp = self.client.get("/ai/sidebar-data/")
+        self.assertEqual(resp.status_code, 200)
+        payload = json.loads(resp.content)
+
+        self.assertEqual(
+            payload["pulse"],
+            {
+                "overall_pct": 14,
+                "total_solved": 1,
+                "total_questions": 7,
+                "revision_count": 2,
+                "active_goals_count": 1,
+                "dashboard_url": "/dashboard/",
+                "revision_url": "/revision/",
+                "goals_url": "/goals/",
+            },
+        )
+
+        subject_names = [s["name"] for s in payload["subjects"]]
+        self.assertEqual(subject_names, ["DSA", "DBMS"])
+        self.assertNotIn("Secret Other Subject", subject_names)
+
+        dsa = payload["subjects"][0]
+        self.assertEqual(dsa["id"], self.subject_dsa.id)
+        self.assertEqual(dsa["url"], f"/subjects/{self.subject_dsa.id}/")
+        self.assertEqual(dsa["solved"], 1)
+        self.assertEqual(dsa["total"], 7)
+        self.assertEqual(dsa["pct"], 14)
+        self.assertEqual(
+            [t["name"] for t in dsa["topics"]],
+            ["Arrays", "Trees"],
+        )
+        self.assertEqual(dsa["topics"][0]["solved"], 1)
+        self.assertEqual(dsa["topics"][0]["total"], 2)
+        self.assertEqual(dsa["topics"][0]["url"], f"/topics/{self.topic_arrays.id}/")
+
+        dbms = payload["subjects"][1]
+        self.assertEqual(dbms["solved"], 0)
+        self.assertEqual(dbms["total"], 0)
+        self.assertEqual(dbms["pct"], 0)
+        self.assertEqual(dbms["topics"][0]["name"], "SQL")
+
+    def test_empty_tracker_returns_zeroed_pulse(self):
+        User.objects.create_user(
+            username="empty_sidebar@example.com",
+            email="empty_sidebar@example.com",
+            password="StrongPassword123!",
+        )
+        client = Client()
+        client.login(
+            username="empty_sidebar@example.com", password="StrongPassword123!"
+        )
+        resp = client.get("/ai/sidebar-data/")
+        self.assertEqual(resp.status_code, 200)
+        payload = json.loads(resp.content)
+        self.assertEqual(payload["pulse"]["overall_pct"], 0)
+        self.assertEqual(payload["pulse"]["total_solved"], 0)
+        self.assertEqual(payload["pulse"]["total_questions"], 0)
+        self.assertEqual(payload["pulse"]["revision_count"], 0)
+        self.assertEqual(payload["pulse"]["active_goals_count"], 0)
+        self.assertEqual(payload["subjects"], [])
