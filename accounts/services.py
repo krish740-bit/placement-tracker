@@ -2,6 +2,8 @@ from collections import defaultdict
 from datetime import timedelta
 import ipaddress
 import json
+import re
+import uuid
 
 from django.contrib.auth.models import User
 from django.core.cache import cache
@@ -14,6 +16,9 @@ from django.utils import timezone
 from .models import Goal, Note, Question, Subject, Topic
 
 DEMO_USER_EMAIL = "demo@placementtracker.local"
+EPHEMERAL_DEMO_PATTERN = re.compile(
+    r"^demo_[0-9a-f]+@placementtracker\.local$", re.IGNORECASE
+)
 VALID_DIFFICULTIES = {
     Question.DIFFICULTY_EASY,
     Question.DIFFICULTY_MEDIUM,
@@ -72,16 +77,40 @@ def sanitize_csv_cell(value):
     return text
 
 
-def is_demo_user(user):
-    """Return True if the user is the shared demo account."""
+def is_ephemeral_demo_user(user):
+    """Return True if the user is a temporary isolated demo sandbox user."""
+    if not user or not user.is_authenticated:
+        return False
+    username = (user.username or "").strip()
+    email = (user.email or "").strip()
     return bool(
-        user
-        and user.is_authenticated
-        and (
-            user.username == DEMO_USER_EMAIL
-            or (user.email or "").strip().lower() == DEMO_USER_EMAIL
-        )
+        EPHEMERAL_DEMO_PATTERN.match(username) or EPHEMERAL_DEMO_PATTERN.match(email)
     )
+
+
+def is_demo_user(user):
+    """Return True if the user is either the shared or an ephemeral demo account."""
+    if not user or not user.is_authenticated:
+        return False
+    username = (user.username or "").strip().lower()
+    email = (user.email or "").strip().lower()
+    return (
+        username == DEMO_USER_EMAIL
+        or email == DEMO_USER_EMAIL
+        or is_ephemeral_demo_user(user)
+    )
+
+
+def cleanup_stale_demo_users(max_age_hours=2):
+    """Delete ephemeral demo users older than `max_age_hours`."""
+    cutoff = timezone.now() - timedelta(hours=max_age_hours)
+    stale_qs = User.objects.filter(
+        username__startswith="demo_",
+        username__endswith="@placementtracker.local",
+        date_joined__lt=cutoff,
+    )
+    deleted_count, _ = stale_qs.delete()
+    return deleted_count
 
 
 def get_client_ip(request):
@@ -182,23 +211,16 @@ def get_dashboard_context(user):
     subject_data = []
     for subject in subjects:
         topics = topics_by_subject.get(subject.id, [])
-        topic_progress_values = []
         subject_total = 0
         subject_solved = 0
 
         for topic in topics:
             subject_total += topic.total_questions
             subject_solved += topic.solved_questions
-            if topic.total_questions > 0:
-                topic_progress = (topic.solved_questions / topic.total_questions) * 100
-            else:
-                topic_progress = 0
-            topic_progress_values.append(topic_progress)
 
-        if topic_progress_values:
-            subject_progress = sum(topic_progress_values) / len(topic_progress_values)
-        else:
-            subject_progress = 0
+        subject_progress = (
+            round((subject_solved / subject_total) * 100) if subject_total > 0 else 0
+        )
 
         subject_data.append(
             {
@@ -247,7 +269,7 @@ def get_dashboard_context(user):
 
     chart_data = {
         "subject_labels": [item["subject"].name for item in subject_data],
-        "subject_progress": [round(item["progress"], 1) for item in subject_data],
+        "subject_progress": [item["progress"] for item in subject_data],
         "difficulty_labels": ["Easy", "Medium", "Hard"],
         "difficulty_totals": [
             question_agg["easy_total"] or 0,
@@ -317,7 +339,7 @@ def get_subject_detail_context(user, subject):
         solved_questions += t_solved
         revision_questions += t_rev
 
-        progress = (t_solved / t_total) * 100 if t_total > 0 else 0
+        progress = round((t_solved / t_total) * 100) if t_total > 0 else 0
 
         topic_data.append(
             {
@@ -330,6 +352,10 @@ def get_subject_detail_context(user, subject):
 
         if progress < 50 and t_total > 0:
             weak_topics.append({"topic": topic, "progress": progress})
+
+    subject_progress = (
+        round((solved_questions / total_questions) * 100) if total_questions > 0 else 0
+    )
 
     subject_goals = Goal.objects.filter(
         user=user, subject=subject, topic__isnull=True
@@ -350,6 +376,7 @@ def get_subject_detail_context(user, subject):
 
     return {
         "subject": subject,
+        "subject_progress": subject_progress,
         "topic_data": topic_data,
         "notes": notes,
         "total_questions": total_questions,
@@ -568,20 +595,8 @@ def import_starter_pack_for_user(user):
     }
 
 
-@transaction.atomic
-def ensure_demo_user_seeded():
-    """Idempotently create and populate the demo student account."""
-    user, created = User.objects.get_or_create(
-        username=DEMO_USER_EMAIL,
-        defaults={
-            "email": DEMO_USER_EMAIL,
-            "first_name": "Demo Student",
-        },
-    )
-    if created:
-        user.set_unusable_password()
-        user.save()
-
+def _populate_demo_data(user):
+    """Populate a user account with the curated 4-subject demo dataset."""
     now = timezone.now()
 
     demo_curriculum = {
@@ -850,3 +865,35 @@ def ensure_demo_user_seeded():
     )
 
     return user
+
+
+@transaction.atomic
+def ensure_demo_user_seeded():
+    """Idempotently create and populate the shared demo student account."""
+    user, created = User.objects.get_or_create(
+        username=DEMO_USER_EMAIL,
+        defaults={
+            "email": DEMO_USER_EMAIL,
+            "first_name": "Demo Student",
+        },
+    )
+    if created:
+        user.set_unusable_password()
+        user.save()
+
+    return _populate_demo_data(user)
+
+
+@transaction.atomic
+def create_ephemeral_demo_user():
+    """Clean up stale demo accounts and create a fresh isolated demo user."""
+    cleanup_stale_demo_users(max_age_hours=2)
+    demo_email = f"demo_{uuid.uuid4().hex[:8]}@placementtracker.local"
+    user = User.objects.create(
+        username=demo_email,
+        email=demo_email,
+        first_name="Demo Student",
+    )
+    user.set_unusable_password()
+    user.save()
+    return _populate_demo_data(user)

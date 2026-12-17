@@ -1,0 +1,27 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Session Refreshed (403) - Placement Tracker</title>
+    <link rel="stylesheet" href="{% static 'accounts/style.css' %}">
+</head>
+
+<body class="auth-page">
+    <main class="auth-card" style="text-align: center;">
+        <div class="auth-brand">
+            <span class="brand-mark" aria-hidden="true">403</span>
+            <span>Placement Tracker</span>
+        </div>
+        <h1>Session Refreshed</h1>
+        <p class="auth-subtitle">Your session refreshed — please reload or sign in again.</p>
+        <div class="form-actions" style="justify-content: center;">
+            <a href="/dashboard/" class="btn btn-primary">Go to Dashboard</a>
+            <a href="/login/" class="btn btn-outline">Back to Login</a>
+        </div>
+    </main>
+</body>
+
+</html>

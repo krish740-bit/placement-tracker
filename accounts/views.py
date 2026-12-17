@@ -13,13 +13,14 @@ from django.http import HttpResponse, HttpResponseNotAllowed, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
 from .ai_context import build_page_context, build_user_context
-from .ai_service import ask_gemini
+from .ai_service import AIServiceError, ask_gemini
 from .models import Goal, Note, Question, Subject, Topic
 from .services import (
-    ensure_demo_user_seeded,
+    create_ephemeral_demo_user,
     get_client_ip,
     get_dashboard_context,
     get_question_toggle_payload,
@@ -29,6 +30,7 @@ from .services import (
     get_user_goals_data,
     import_starter_pack_for_user,
     is_demo_user,
+    is_ephemeral_demo_user,
     is_rate_limited,
     normalize_difficulty,
     sanitize_csv_cell,
@@ -37,14 +39,13 @@ from .services import (
 
 logger = logging.getLogger(__name__)
 
-DEMO_DELETE_MESSAGE = (
-    "Deleting items is disabled on the shared Demo account. "
-    "Create a free account to manage your own tracker."
-)
 AUTH_RATE_LIMIT = 20
 AUTH_RATE_WINDOW = 15 * 60
+DEMO_LOGIN_LIMIT = 15
+DEMO_LOGIN_WINDOW = 60 * 60
 AI_RATE_LIMIT_USER = 20
 AI_RATE_LIMIT_DEMO = 5
+AI_RATE_LIMIT_DEMO_IP = 10
 AI_RATE_WINDOW = 60 * 60
 
 
@@ -65,6 +66,23 @@ def _safe_redirect_url(request, raw_url, fallback_url):
     return fallback_url
 
 
+def csrf_failure(request, reason=""):
+    logger.warning("CSRF verification failed on %s: %s", request.path, reason)
+    if (
+        _is_ajax_request(request)
+        or request.content_type == "application/json"
+        or request.path.startswith("/ai/")
+    ):
+        return JsonResponse(
+            {
+                "error": "Your session or security token refreshed. Please refresh the page and try again."
+            },
+            status=403,
+        )
+    return render(request, "403_csrf.html", {"reason": reason}, status=403)
+
+
+@never_cache
 def register(request):
 
     if request.method == "POST":
@@ -127,6 +145,7 @@ def register(request):
     return render(request, "accounts/register.html")
 
 
+@never_cache
 def login(request):
 
     if request.method == "POST":
@@ -166,9 +185,25 @@ def login(request):
 
 @require_POST
 def demo_login(request):
-    demo_user = ensure_demo_user_seeded()
+    client_ip = get_client_ip(request)
+    if is_rate_limited(
+        f"rl:demo_login:{client_ip}", DEMO_LOGIN_LIMIT, DEMO_LOGIN_WINDOW
+    ):
+        return render(
+            request,
+            "accounts/login.html",
+            {
+                "error": "Too many demo sessions started from this network. Please try again later or create a free account.",
+            },
+            status=429,
+        )
+
+    demo_user = create_ephemeral_demo_user()
     auth_login(request, demo_user, backend="django.contrib.auth.backends.ModelBackend")
-    messages.info(request, "Signed in to the Demo Student account.")
+    messages.info(
+        request,
+        "Signed in to an isolated Demo Student sandbox. Your changes reset when you log out.",
+    )
     return redirect("dashboard")
 
 
@@ -180,7 +215,10 @@ def dashboard(request):
 
 @require_POST
 def logout_view(request):
+    user = request.user if request.user.is_authenticated else None
     logout(request)
+    if user is not None and is_ephemeral_demo_user(user):
+        user.delete()
     return redirect("login")
 
 
@@ -247,10 +285,6 @@ def edit_subject(request, subject_id):
 def delete_subject(request, subject_id):
 
     subject = get_object_or_404(Subject, id=subject_id, user=request.user)
-    if is_demo_user(request.user):
-        messages.warning(request, DEMO_DELETE_MESSAGE)
-        return redirect("dashboard")
-
     subject_name = subject.name
     subject.delete()
     messages.success(request, f"Deleted subject '{subject_name}'.")
@@ -323,10 +357,6 @@ def delete_topic(request, topic_id):
 
     topic = get_object_or_404(Topic, id=topic_id, subject__user=request.user)
     subject_id = topic.subject.id
-    if is_demo_user(request.user):
-        messages.warning(request, DEMO_DELETE_MESSAGE)
-        return redirect("subject_detail", subject_id=subject_id)
-
     topic_name = topic.name
     topic.delete()
     messages.success(request, f"Deleted topic '{topic_name}'.")
@@ -485,9 +515,6 @@ def delete_question(request, question_id):
     target_url = _safe_redirect_url(
         request, request.POST.get("next"), fallback_url
     )
-    if is_demo_user(request.user):
-        messages.warning(request, DEMO_DELETE_MESSAGE)
-        return redirect(target_url)
 
     q_title = question.title
     question.delete()
@@ -737,9 +764,6 @@ def delete_note(request, note_id):
     note = get_object_or_404(Note, id=note_id, user=request.user)
 
     if request.method == "POST":
-        if is_demo_user(request.user):
-            messages.warning(request, DEMO_DELETE_MESSAGE)
-            return redirect("subject_detail", subject_id=note.subject.id)
         note_title = note.title
         note.delete()
         messages.success(request, f"Deleted note '{note_title}'.")
@@ -890,9 +914,6 @@ def delete_goal(request, goal_id):
     goal = get_object_or_404(Goal, id=goal_id, user=request.user)
 
     if request.method == "POST":
-        if is_demo_user(request.user):
-            messages.warning(request, DEMO_DELETE_MESSAGE)
-            return redirect("goals")
         goal_title = goal.title
         goal.delete()
         messages.success(request, f"Deleted goal '{goal_title}'.")
@@ -984,9 +1005,22 @@ def ai_chat(request):
     if request.method != "POST":
         return JsonResponse({"error": "Only POST requests are allowed."}, status=405)
 
-    ai_limit = AI_RATE_LIMIT_DEMO if is_demo_user(request.user) else AI_RATE_LIMIT_USER
+    demo_mode = is_demo_user(request.user)
+    ai_limit = AI_RATE_LIMIT_DEMO if demo_mode else AI_RATE_LIMIT_USER
     if is_rate_limited(
         f"rl:ai_chat:user:{request.user.id}", ai_limit, AI_RATE_WINDOW
+    ):
+        return JsonResponse(
+            {
+                "error": "Rate limit reached. Please wait a bit before sending more AI messages."
+            },
+            status=429,
+        )
+
+    if demo_mode and is_rate_limited(
+        f"rl:ai_chat:demo_ip:{get_client_ip(request)}",
+        AI_RATE_LIMIT_DEMO_IP,
+        AI_RATE_WINDOW,
     ):
         return JsonResponse(
             {
@@ -1122,6 +1156,9 @@ NeedsRevision: <true or false>
         reply = ask_gemini(prompt)
 
         return JsonResponse({"reply": reply})
+
+    except AIServiceError as exc:
+        return JsonResponse({"error": exc.user_message}, status=exc.status_code)
 
     except Exception:
         logger.exception("Unexpected error in ai_chat")

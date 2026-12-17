@@ -184,6 +184,8 @@
             if (subjectContainer) subjectContainer.hidden = true;
             if (subjectEmpty) subjectEmpty.hidden = false;
         } else {
+            if (subjectContainer) subjectContainer.hidden = false;
+            if (subjectEmpty) subjectEmpty.hidden = true;
             const ctx1 = document.getElementById("subject-mastery-chart");
             if (ctx1) {
                 new Chart(ctx1, {
@@ -228,6 +230,8 @@
             if (diffContainer) diffContainer.hidden = true;
             if (diffEmpty) diffEmpty.hidden = false;
         } else {
+            if (diffContainer) diffContainer.hidden = false;
+            if (diffEmpty) diffEmpty.hidden = true;
             const solvedArr = chartData.difficulty_solved || [0, 0, 0];
             const totalsArr = chartData.difficulty_totals || [0, 0, 0];
             const remainingArr = totalsArr.map(function (total, idx) {

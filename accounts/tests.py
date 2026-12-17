@@ -3,21 +3,35 @@ import io
 import json
 import os
 from datetime import timedelta
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
+from django.contrib.auth import get_user
 from django.contrib.auth.models import User
 from django.contrib.messages import get_messages
 from django.core.cache import cache
 from django.core.management import call_command
 from django.template.loader import get_template
-from django.test import TestCase, Client
+from django.test import TestCase, Client, RequestFactory
 from django.utils import timezone
+from accounts.ai_service import (
+    AIServiceError,
+    QUOTA_MESSAGE,
+    UNAVAILABLE_MESSAGE,
+    _clean_env,
+    ask_gemini,
+)
 from accounts.models import Subject, Topic, Question, Goal, Note
 from accounts.services import (
     DEMO_USER_EMAIL,
+    cleanup_stale_demo_users,
+    create_ephemeral_demo_user,
     ensure_demo_user_seeded,
     get_dashboard_context,
+    get_subject_detail_context,
+    is_demo_user,
+    is_ephemeral_demo_user,
     sanitize_csv_cell,
 )
+from accounts.views import csrf_failure
 from placement_tracker.settings import _get_network_config
 
 
@@ -1594,60 +1608,268 @@ class RateLimitingTests(TestCase):
         self.assertEqual(reg_blocked.status_code, 429)
         self.assertContains(reg_blocked, "Too many registration attempts", status_code=429)
 
+    def test_demo_login_ip_rate_limit(self):
+        demo_ip = "198.51.100.88"
+        for _ in range(15):
+            client = Client()
+            resp = client.post("/login/demo/", HTTP_X_FORWARDED_FOR=demo_ip)
+            self.assertEqual(resp.status_code, 302)
 
-class DemoAccountProtectionTests(TestCase):
+        blocked_client = Client()
+        blocked = blocked_client.post("/login/demo/", HTTP_X_FORWARDED_FOR=demo_ip)
+        self.assertEqual(blocked.status_code, 429)
+        self.assertContains(blocked, "Too many demo sessions", status_code=429)
+
+    @patch("accounts.views.ask_gemini")
+    def test_demo_ai_ip_rate_limit_across_ephemeral_sessions(self, mock_ask):
+        mock_ask.return_value = "Demo reply"
+        demo_ip = "203.0.113.99"
+
+        for session_idx in range(2):
+            c = Client()
+            self.assertEqual(
+                c.post("/login/demo/", HTTP_X_FORWARDED_FOR=demo_ip).status_code, 302
+            )
+            for msg_idx in range(5):
+                resp = c.post(
+                    "/ai/chat/",
+                    data=json.dumps({"message": f"S{session_idx} Q{msg_idx}"}),
+                    content_type="application/json",
+                    HTTP_X_FORWARDED_FOR=demo_ip,
+                )
+                self.assertEqual(resp.status_code, 200)
+
+        # 3rd ephemeral demo session from the same IP hits the 10/hr IP demo cap
+        c3 = Client()
+        self.assertEqual(
+            c3.post("/login/demo/", HTTP_X_FORWARDED_FOR=demo_ip).status_code, 302
+        )
+        blocked = c3.post(
+            "/ai/chat/",
+            data=json.dumps({"message": "Bypass attempt"}),
+            content_type="application/json",
+            HTTP_X_FORWARDED_FOR=demo_ip,
+        )
+        self.assertEqual(blocked.status_code, 429)
+        self.assertIn("Rate limit reached", blocked.json()["error"])
+
+
+class EphemeralDemoSandboxTests(TestCase):
     def setUp(self):
-        self.demo_user = ensure_demo_user_seeded()
+        cache.clear()
         self.client = Client()
-        self.client.post("/login/demo/")
-        self.subject = Subject.objects.filter(user=self.demo_user).first()
-        self.topic = Topic.objects.filter(subject=self.subject).first()
-        self.question = Question.objects.filter(topic=self.topic).first()
-        self.note = Note.objects.filter(user=self.demo_user).first()
-        self.goal = Goal.objects.filter(user=self.demo_user).first()
+        resp = self.client.post("/login/demo/")
+        self.assertEqual(resp.status_code, 302)
+        self.demo_user = get_user(self.client)
+        self.assertTrue(is_ephemeral_demo_user(self.demo_user))
+        self.assertTrue(is_demo_user(self.demo_user))
 
-    def test_demo_user_deletes_blocked_and_items_preserved(self):
-        resp_sub = self.client.post(f"/subjects/{self.subject.id}/delete/")
-        self.assertEqual(resp_sub.status_code, 302)
-        self.assertEqual(resp_sub.url, "/dashboard/")
-        self.assertTrue(Subject.objects.filter(id=self.subject.id).exists())
-        msgs = [m.message for m in get_messages(resp_sub.wsgi_request)]
-        self.assertTrue(any("Deleting items is disabled on the shared Demo account" in m for m in msgs))
+    def tearDown(self):
+        cache.clear()
 
-        resp_top = self.client.post(f"/topics/{self.topic.id}/delete/")
-        self.assertEqual(resp_top.status_code, 302)
-        self.assertEqual(resp_top.url, f"/subjects/{self.topic.subject_id}/")
-        self.assertTrue(Topic.objects.filter(id=self.topic.id).exists())
+    def test_ephemeral_demo_users_are_isolated_and_support_full_crud_and_logout_cleanup(self):
+        client2 = Client()
+        client2.post("/login/demo/")
+        demo_user_2 = get_user(client2)
+        self.assertNotEqual(self.demo_user.id, demo_user_2.id)
+        self.assertNotEqual(self.demo_user.username, demo_user_2.username)
 
-        resp_q = self.client.post(f"/questions/{self.question.id}/delete/")
-        self.assertEqual(resp_q.status_code, 302)
-        self.assertEqual(resp_q.url, f"/topics/{self.question.topic_id}/")
-        self.assertTrue(Question.objects.filter(id=self.question.id).exists())
+        # Full CRUD works in isolated demo sandbox (including deleting items)
+        subject = Subject.objects.filter(user=self.demo_user).first()
+        topic = Topic.objects.filter(subject=subject).first()
+        question = Question.objects.filter(topic=topic).first()
+        note = Note.objects.filter(user=self.demo_user).first()
+        goal = Goal.objects.filter(user=self.demo_user).first()
 
-        resp_note = self.client.post(f"/notes/{self.note.id}/delete/")
-        self.assertEqual(resp_note.status_code, 302)
-        self.assertEqual(resp_note.url, f"/subjects/{self.note.subject_id}/")
-        self.assertTrue(Note.objects.filter(id=self.note.id).exists())
-
-        resp_goal = self.client.post(f"/goals/delete/{self.goal.id}/")
-        self.assertEqual(resp_goal.status_code, 302)
-        self.assertEqual(resp_goal.url, "/goals/")
-        self.assertTrue(Goal.objects.filter(id=self.goal.id).exists())
-
-    def test_demo_user_can_still_add_and_toggle_items(self):
-        before_solved = self.question.solved
-        resp_toggle = self.client.post(f"/questions/{self.question.id}/toggle-solved/")
-        self.assertEqual(resp_toggle.status_code, 302)
-        self.question.refresh_from_db()
-        self.assertEqual(self.question.solved, not before_solved)
-
-        resp_add = self.client.post(
-            "/dashboard/add-subject/", data={"name": "System Design Practice"}
+        self.assertEqual(
+            self.client.post(f"/questions/{question.id}/delete/").status_code, 302
         )
-        self.assertEqual(resp_add.status_code, 302)
-        self.assertTrue(
-            Subject.objects.filter(user=self.demo_user, name="System Design Practice").exists()
+        self.assertFalse(Question.objects.filter(id=question.id).exists())
+
+        self.assertEqual(
+            self.client.post(f"/notes/{note.id}/delete/").status_code, 302
         )
+        self.assertFalse(Note.objects.filter(id=note.id).exists())
+
+        self.assertEqual(
+            self.client.post(f"/goals/delete/{goal.id}/").status_code, 302
+        )
+        self.assertFalse(Goal.objects.filter(id=goal.id).exists())
+
+        self.assertEqual(
+            self.client.post(f"/topics/{topic.id}/delete/").status_code, 302
+        )
+        self.assertFalse(Topic.objects.filter(id=topic.id).exists())
+
+        self.assertEqual(
+            self.client.post(f"/subjects/{subject.id}/delete/").status_code, 302
+        )
+        self.assertFalse(Subject.objects.filter(id=subject.id).exists())
+
+        # Second demo visitor's sandbox remains completely intact
+        self.assertEqual(Subject.objects.filter(user=demo_user_2).count(), 4)
+
+        # Logging out deletes the ephemeral demo user and cascades its remaining items
+        demo_id = self.demo_user.id
+        logout_resp = self.client.post("/logout/")
+        self.assertEqual(logout_resp.status_code, 302)
+        self.assertFalse(User.objects.filter(id=demo_id).exists())
+        self.assertEqual(Subject.objects.filter(user_id=demo_id).count(), 0)
+
+    def test_cleanup_stale_demo_users_deletes_only_expired_ephemeral_users(self):
+        shared_demo = ensure_demo_user_seeded()
+        fresh_ephemeral = create_ephemeral_demo_user()
+        stale_ephemeral = create_ephemeral_demo_user()
+
+        User.objects.filter(id=stale_ephemeral.id).update(
+            date_joined=timezone.now() - timedelta(hours=3)
+        )
+
+        cleanup_stale_demo_users(max_age_hours=2)
+
+        self.assertFalse(User.objects.filter(id=stale_ephemeral.id).exists())
+        self.assertTrue(User.objects.filter(id=fresh_ephemeral.id).exists())
+        self.assertTrue(User.objects.filter(id=shared_demo.id).exists())
+
+
+class SubjectProgressMathTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="math@example.com",
+            email="math@example.com",
+            password="StrongPassword123!",
+        )
+
+    def _create_subject_with_topic_counts(self, name, topic_specs):
+        subject = Subject.objects.create(user=self.user, name=name)
+        for t_idx, (total, solved) in enumerate(topic_specs):
+            topic = Topic.objects.create(subject=subject, name=f"{name}-T{t_idx}")
+            for q_idx in range(total):
+                Question.objects.create(
+                    topic=topic,
+                    title=f"{name}-T{t_idx}-Q{q_idx}",
+                    solved=(q_idx < solved),
+                )
+        return subject
+
+    def test_subject_progress_matches_solved_over_total_ratio(self):
+        # 1 / 7 solved across 3 topics -> round(14.285...) = 14%
+        s1 = self._create_subject_with_topic_counts("Sub1", [(1, 0), (1, 0), (5, 1)])
+        # 1 / 5 solved across 2 topics -> round(20.0) = 20%
+        s2 = self._create_subject_with_topic_counts("Sub2", [(1, 1), (4, 0)])
+        # 6 / 17 solved across 3 topics -> round(35.294...) = 35%
+        s3 = self._create_subject_with_topic_counts("Sub3", [(4, 3), (6, 2), (7, 1)])
+        # 0 / 0 empty subject -> 0%
+        s4 = self._create_subject_with_topic_counts("Sub4", [])
+
+        ctx = get_dashboard_context(self.user)
+        by_id = {item["subject"].id: item["progress"] for item in ctx["subject_data"]}
+        self.assertEqual(by_id[s1.id], 14)
+        self.assertEqual(by_id[s2.id], 20)
+        self.assertEqual(by_id[s3.id], 35)
+        self.assertEqual(by_id[s4.id], 0)
+        self.assertEqual(ctx["chart_data"]["subject_progress"], [14, 20, 35, 0])
+
+        detail_ctx = get_subject_detail_context(self.user, s3)
+        self.assertEqual(detail_ctx["subject_progress"], 35)
+
+
+class CSRFAndAIServiceErrorTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.user = User.objects.create_user(
+            username="student@example.com",
+            email="student@example.com",
+            password="StrongPassword123!",
+        )
+        self.client = Client()
+        self.client.login(username="student@example.com", password="StrongPassword123!")
+
+    def test_login_and_register_send_never_cache_headers(self):
+        anon = Client()
+        for url in ["/login/", "/register/"]:
+            resp = anon.get(url)
+            self.assertEqual(resp.status_code, 200)
+            cache_ctrl = resp.headers.get("Cache-Control", "").lower()
+            self.assertIn("no-store", cache_ctrl)
+            self.assertIn("no-cache", cache_ctrl)
+
+    def test_csrf_failure_renders_403_page_and_json_for_ajax(self):
+        factory = RequestFactory()
+        html_req = factory.post("/login/")
+        html_resp = csrf_failure(html_req, reason="CSRF cookie not set.")
+        self.assertEqual(html_resp.status_code, 403)
+        self.assertIn("Session Refreshed", html_resp.content.decode("utf-8"))
+
+        ajax_req = factory.post(
+            "/ai/chat/",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+            HTTP_ACCEPT="application/json",
+        )
+        ajax_resp = csrf_failure(ajax_req, reason="CSRF token missing.")
+        self.assertEqual(ajax_resp.status_code, 403)
+        self.assertIn("refresh the page", json.loads(ajax_resp.content)["error"])
+
+    @patch("accounts.views.ask_gemini", side_effect=RuntimeError("boom"))
+    def test_ai_chat_returns_structured_500_json_on_unexpected_exception(self, _mock):
+        resp = self.client.post(
+            "/ai/chat/",
+            data=json.dumps({"message": "Hi"}),
+            content_type="application/json",
+        )
+        self.assertEqual(resp.status_code, 500)
+        body = resp.json()
+        self.assertIn("error", body)
+        self.assertNotIn("boom", body["error"])
+
+    @patch(
+        "accounts.views.ask_gemini",
+        side_effect=AIServiceError(UNAVAILABLE_MESSAGE, status_code=503),
+    )
+    def test_ai_chat_returns_503_json_when_gemini_unavailable(self, _mock):
+        resp = self.client.post(
+            "/ai/chat/",
+            data=json.dumps({"message": "Hi"}),
+            content_type="application/json",
+        )
+        self.assertEqual(resp.status_code, 503)
+        self.assertEqual(resp.json()["error"], UNAVAILABLE_MESSAGE)
+
+    def test_ai_service_fallback_from_404_primary_to_secondary_model(self):
+        mock_client = MagicMock()
+        mock_chat_fallback = MagicMock()
+        mock_chat_fallback.send_message.return_value = MagicMock(text="Fallback reply")
+
+        def create_side_effect(model):
+            if model == "gemini-3.8-flash":
+                bad_chat = MagicMock()
+                bad_chat.send_message.side_effect = Exception("404 NOT_FOUND: model not found")
+                return bad_chat
+            return mock_chat_fallback
+
+        mock_client.chats.create.side_effect = create_side_effect
+
+        with patch("accounts.ai_service.client", mock_client):
+            reply = ask_gemini("Hello")
+        self.assertEqual(reply, "Fallback reply")
+
+    def test_ai_service_raises_429_when_all_models_hit_quota(self):
+        mock_client = MagicMock()
+        bad_chat = MagicMock()
+        bad_chat.send_message.side_effect = Exception("429 RESOURCE_EXHAUSTED")
+        mock_client.chats.create.return_value = bad_chat
+
+        with patch("accounts.ai_service.client", mock_client):
+            with self.assertRaises(AIServiceError) as ctx:
+                ask_gemini("Hello")
+        self.assertEqual(ctx.exception.status_code, 429)
+        self.assertEqual(ctx.exception.user_message, QUOTA_MESSAGE)
+
+    def test_clean_env_strips_whitespace_and_quotes(self):
+        with patch.dict(
+            os.environ, {"GEMINI_API_KEY": '  "test-key-value"  '}, clear=False
+        ):
+            self.assertEqual(_clean_env("GEMINI_API_KEY"), "test-key-value")
 
 
 class ProductionSettingsParsingTests(TestCase):

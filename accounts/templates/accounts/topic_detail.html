@@ -305,13 +305,22 @@
             }
         }
 
+        function getCookie(name) {
+            const value = "; " + document.cookie;
+            const parts = value.split("; " + name + "=");
+            if (parts.length === 2) {
+                return decodeURIComponent(parts.pop().split(";").shift());
+            }
+            return "";
+        }
+
         document.querySelectorAll(".js-toggle-solved-form, .js-toggle-revision-form, .js-mark-revised-form").forEach(function (form) {
             form.addEventListener("submit", async function (event) {
                 event.preventDefault();
                 const row = form.closest("li[data-question-id]");
                 const btn = form.querySelector('button[type="submit"]');
                 const csrfInput = form.querySelector('input[name="csrfmiddlewaretoken"]');
-                const csrfToken = csrfInput ? csrfInput.value : "";
+                const csrfToken = getCookie("csrftoken") || (csrfInput ? csrfInput.value : "");
 
                 if (btn) btn.disabled = true;
 
@@ -325,6 +334,11 @@
                         },
                         body: new FormData(form)
                     });
+
+                    if (response.status === 403) {
+                        window.location.reload();
+                        return;
+                    }
 
                     if (!response.ok) {
                         form.submit();
